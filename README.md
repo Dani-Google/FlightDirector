@@ -2,11 +2,11 @@
 
 <p align="center">Run many Claude Code sessions side by side on Windows, or hand a goal to a Flight Director and let it run a crew of them for you.</p>
 
-<p align="center"><a href="https://tmhsdigital.github.io/FlightDirector/">Website</a> · <a href="#quick-start">Quick start</a> · <a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#security-model">Security</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/SPEC.md">Spec</a></p>
+<p align="center"><a href="https://tmhsdigital.github.io/FlightDirector/">Website</a> · <a href="#quick-start">Quick start</a> · <a href="#missions-hand-over-a-goal">Missions</a> · <a href="#flights-your-own-sessions-side-by-side">Flights</a> · <a href="#the-assistant-ask-whats-going-on">Assistant</a> · <a href="#security-model">Security</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="docs/SPEC.md">Spec</a></p>
 
 ![A mission from start to finish: a goal is typed, the Flight Director proposes a crew of three, the plan is approved, the members work in their own tiles, one permission is allowed on its card, and the work lands on main.](docs/images/mission.gif)
 
-*One goal in, tested work on your branch out. You approve the plan and answer the permissions; the Flight Director does the rest. (Demo projects, with a stand-in for Claude so the wait is short.) The [full trailer](docs/images/trailer.mp4) runs the mission, then the flights tour, in about a minute.*
+*One goal in, tested work on your branch out. You approve the plan and answer the permissions; the Flight Director does the rest. (Demo projects, with a stand-in for Claude so the wait is short.) The [full trailer](docs/images/trailer.mp4) runs the mission, the flights tour, and the Assistant, in about a minute and a half.*
 
 > Windows 10 and 11. The newest version is on the [latest release](https://github.com/TMHSDigital/FlightDirector/releases/latest), and what changed in each one is in the [changelog](CHANGELOG.md).
 
@@ -18,9 +18,11 @@ FlightDirector puts them on one **board**. Each session is a **flight**: the rea
 
 And when you would rather not run the sessions yourself, start a **mission**: say what you want done, and a Flight Director plans the work, runs a crew, and lands the result.
 
+With many flights and missions going, ask the **Assistant**: one more Claude Code session that can see everything running, tells you what needs you, and starts, prompts, and stops flights for you within limits you set.
+
 ## Missions: hand over a goal
 
-1. **Say what you want.** Pick a repo and write the goal, or start from a template (a full audit, the open issues, a new feature, more tests, a check before going public).
+1. **Say what you want.** Pick a repo and write the goal, or start from one of twelve templates (a full audit, the open issues, a new feature, more tests, a check before going public, the docs, a security review, and more).
 2. **Approve the plan.** The Flight Director reads the repo and proposes a crew: as few members as the goal needs, each with a task and the files it owns. Nothing starts until you approve, and only the plan you read is approved.
 3. **Watch, or do something else.** Each member works in its own git worktree on its own branch. A member cannot edit a file another member owns. When one needs a permission, a card asks you, with the whole command in view.
 4. **It lands.** The Director merges the crew's work, runs the tests, and moves your branch forward: fast-forward only, never pushed, and only when your checkout has no uncommitted changes. Then the crew's worktrees and branches are removed.
@@ -44,7 +46,7 @@ And when you would rather not run the sessions yourself, start a **mission**: sa
 - **Start a whole day's work in one click.** Saved launches start several flights at once, each with its own folder, prompt, and, if you like, its own git worktree and branch.
 - **Review without an IDE.** A file tree with git colors, a simple editor for quick fixes, and a read-only Git view with diffs, commits, and pull request checks.
 - **Close the window, keep the work.** Flights keep running in the tray. Quit stops them cleanly and offers to resume each one next time.
-- **Ask the Assistant.** One more Claude Code session, pinned at the top of the flight list and on by default, that you can ask about everything running: what needs you, what each flight did, how a mission is going. `Ctrl+Alt+F11` goes to it from any app. It can start launches and missions, prompt flights that are waiting, and stop them; a start past its limits, and every close, asks you first with a card. It cannot answer a permission or approve a plan unless you turn on **Full** ("act as me") in Settings, which lets it act with your authority, also with the mouse and keyboard in FlightDirector's own window, and is dangerous: anything it reads could steer it. Quick actions send it a saved prompt in one click, grouped by what they do (the board, wrapping up, a repo's GitHub issues, missions, upkeep), and one of them can repeat every few minutes: **What's next?** then checks what changed, asks you about every flight that finished or sits idle, with its recommendation first, and carries out your answers. A repeat only wakes it when something changed, and its turns never act with Full. Turn it off in Settings.
+- **Ask the Assistant.** It sits at the top of the flight list and knows about everything running; see [the Assistant](#the-assistant-ask-whats-going-on).
 - **Sign in without a terminal.** A quiet line at the foot of the flight list says how long Claude Code's sign-in is good for, turns amber the day before it ends, and opens Claude Code's own sign-in in a tile when clicked. The app never sees a token.
 
 <details>
@@ -65,12 +67,31 @@ The screenshots and demos use demo projects. Claude Code's account line (plan an
 
 </details>
 
+## The Assistant: ask what's going on
+
+![The Assistant in the list view: asked what needs me, it answers with what is on the board, then asks on a card before starting a flight with a looser permission mode, and the flight starts once allowed.](docs/images/assistant.gif)
+
+The Assistant is one more Claude Code session, on by default, with its own tools for reading and running FlightDirector. It sits at the top of the flight list, and in the list view (`Ctrl+Alt+L`) it gets a box to ask it in and its answer in full. `Ctrl+Alt+F11` goes to it from any app.
+
+- **Ask it anything about the board.** What needs you, what each flight did, how a mission is going, which GitHub issues of a repo are open. When it needs a decision from you, it asks with Claude Code's own question picker, its recommendation first.
+- **It acts within limits.** It can start launches and missions, type a prompt into a flight that is idle or done, and stop a flight. A start past its limits (a looser permission mode than yours, a whole drive, your home folder, Claude in Chrome), a close, a worktree removal, and a clone wait on an **Assistant asks** card until you allow them. It never answers a permission card or approves a plan.
+- **Quick actions.** Saved prompts in one click, grouped by what they do: the board, wrapping up, a repo's GitHub issues, missions, and upkeep. Edit them, or add your own, in Settings, Assistant. **Repeat...** runs one every few minutes: **What's next?** then checks what changed, asks you about every flight that finished or sits idle, and carries out your answers. A repeat only wakes it when something changed, and its turns always run within the limits above.
+- **Full is yours to turn on.** **Full** ("act as me", in Settings, Assistant, behind a warning you must tick) lets it answer permission cards, approve plans, land and abandon missions, change settings, and use the mouse and keyboard in FlightDirector's own window, all without asking. It is dangerous: anything it reads, a README, an issue, a flight's output, could steer it. Each time FlightDirector starts, the Assistant runs Limited until you click **Keep Full** on the board, and it can never turn Full on itself. See the [security model](#security-model).
+- **Everything it does is logged**, with the prompts it typed, in Settings, Assistant (`assistant-log.jsonl`, see [where data lives](#for-developers)). Turn the Assistant off on the same page.
+
+| | |
+| --- | --- |
+| ![An Assistant asks card, in the flight list and in the list view: start 1 flight, why it asks (the permission mode acceptEdits lets it do more without asking than your own default), the flight's folder, name, and prompt, what the Assistant says, and Allow and Deny](docs/images/assistant-asks.png) | ![Settings, Assistant: its permission mode and model, Limited and Full, and the warning shown before Full, with a box to tick before Full can be turned on](docs/images/settings-assistant.png) |
+| **An Assistant asks card.** What it wants to do, why the app stopped it, and its reason, with Allow and Deny. | **Limited and Full.** Full waits behind a warning you must read and tick. |
+
 ## What you get
 
 | Feature | What you get |
 | --- | --- |
 | **Missions** | A Flight Director plans a crew, starts it once you approve, keeps members out of each other's files, brings every permission to you, merges and tests the work, and lands it on your branch. Goal templates, saved missions, and per-repo starting values make the next one a click or two. |
-| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, model, and extra folders. **Recent** lists the last 10 folders, each one click to start again. A flight can run in its own git worktree on its own branch. |
+| **Launches** | Start flights in several folders at once, or a saved launch, with an optional first prompt, permission mode, model, and extra folders. **Recent** lists the last 10 folders, each one click to start again. A flight can run in its own git worktree on its own branch, and the **Issue** picker on a row starts it on an open GitHub issue (its first prompt, and the branch `issue-<number>`). |
+| **Assistant** | One more Claude Code session that reads the whole board, answers what needs you, and starts, prompts, and stops flights within limits, asking you on a card for anything past them. Quick actions, one of which can repeat every few minutes. **Full** lets it act as you, and is off until you turn it on. |
+| **Phone access** | Usable but unstable. The board, terminals, permission cards, and the Assistant from a phone paired over your own Tailscale network. Off by default. |
 | **Board** | Live status for every flight: starting, working, needs you, done, idle, exited, error. A compact list view for scanning many at once, which can also send one prompt to several flights. |
 | **Houston** | A Windows toast, taskbar badge, and tray dot when a flight needs you, a plan is ready, or a mission lands or stalls. |
 | **Layouts** | 1, 2, 4, or 8 tiles, or your own saved layouts, with pop-out windows, find in scrollback, and a font size for tiles, diffs, and the editor. |
@@ -107,7 +128,7 @@ FlightDirector is free to use as a tool, commercial work included; see [Licence]
 To run from source you also need:
 
 - Node.js 22.12 or later, on an even release (22, 24, or 26 and up). The toolchain (Vite, Vitest, Electron) needs it.
-- pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9)
+- pnpm 10 (`corepack enable` picks up the pinned version, 10.34.9; on Node 25 and later, which do not ship Corepack, run `npm install -g corepack` first)
 - The repo on an **NTFS or ReFS** drive. pnpm workspaces need symlinks and junctions, which exFAT does not support.
 
 </details>
@@ -137,7 +158,7 @@ From a clone, build the installer with `pnpm package`, then run `release\dist\Fl
 
 The installed app updates itself from this repo's GitHub Releases. It reads them over plain HTTPS from GitHub, with no account, sign-in, or token. It looks at start, every hour, and when you choose **Check now** in Settings, and a newer release shows as **Update ready** at the bottom of the sidebar. **Restart to update** downloads that release's installer into a new private folder in temp, checks its size and SHA-512 against the release's `update.json`, quits (running flights are offered for resume), installs silently, and reopens.
 
-To cut a release: move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2`, and tags it `v0.1.2`. Push with `git push --follow-tags`: the tag starts the **Release** workflow, which builds the installer and `update.json` on GitHub's Windows runner from the tagged commit, attests their build provenance, and creates the GitHub release with that version's changelog section and both files attached, which is what installed apps update from. Anyone can check an installer with `gh attestation verify <file> --repo TMHSDigital/FlightDirector`.
+To cut a release: move the notes under **Unreleased** in [`CHANGELOG.md`](CHANGELOG.md) to a heading for the new version and commit that. Then run `pnpm update-app` on `main` with a clean working tree (it refuses any other branch). It runs `pnpm verify`, then `pnpm audit` (it stops on an advisory not yet accepted in `scripts/audit-check.mjs`, or when the audit cannot run, for example offline), bumps the patch version (0.1.1 to 0.1.2), or sets the version you give it (`pnpm update-app 1.0.0` for a minor or major release, which must be higher), commits that as `chore(release): 0.1.2`, and tags it `v0.1.2`. Push with `git push --follow-tags`: the tag starts the **Release** workflow, which builds the installer and `update.json` on GitHub's Windows runner from the tagged commit, attests their build provenance, and creates the GitHub release with that version's changelog section and both files attached, which is what installed apps update from. Anyone can check an installer with `gh attestation verify <file> --repo TMHSDigital/FlightDirector`.
 
 </details>
 
@@ -174,6 +195,23 @@ Status dots: red means a flight is blocked on you (a permission prompt, a questi
 
 When a flight asks for a permission, a card under **Waiting on you** at the top of the flight list shows the whole command with **Allow** and **Deny**, so you can answer every flight in one place. Each answer is for that one call. Claude's own prompt stays in the flight's tile, and answering there works too. With the flight list collapsed, a red count on the rail says how many wait. A mission's flights ask under their mission, where **Allow like this** is offered as well.
 
+### Phone access
+
+Usable but unstable: it works, but it is awkward by touch and has rough edges. With it on, a phone can watch and type into flights, answer permission cards, approve plans, start and stop flights, and talk to the Assistant. Settings, the Assistant's level, and pairing stay at the PC.
+
+1. Install [Tailscale](https://tailscale.com/) on the PC and on the phone, signed in to the same tailnet.
+2. In **Settings**, **Phone (unstable)**, tick **Turn on phone access**, then **Set up for me**: FlightDirector runs the one `tailscale serve` command that sends your tailnet's https on port 8443 to it (or copy the command and run it yourself).
+3. **Pair a phone** shows a QR code. Scan it with the phone's camera, then press **Allow** at the PC after checking the phone's name and tailnet login. The code works once, for five minutes.
+
+It is off by default, never reachable from the public internet, and a paired phone can be removed at once in the same place. The [security model](#security-model) has the rest.
+
+| | |
+| --- | --- |
+| <img src="docs/images/phone.png" width="300" alt="The phone page at a phone's size: the Assistant's reply and box, and a permission card for credit-notes under Waiting on you with Allow and Deny, above the saved launches and Recent; Flights, Terminal, and Files and Git along the bottom"> | ![Settings, Phone: the usable but unstable note, phone access turned on, Tailscale sending the demo tailnet's address to FlightDirector, and a pairing QR code with Cancel pairing](docs/images/settings-phone.png) |
+| **The phone page.** Cards, the Assistant, and every flight, with a terminal one tap away. | **Settings, Phone.** Turn it on, let the app set up Tailscale Serve, and pair. |
+
+### Hotkeys and controls
+
 Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Keys a terminal needs, such as `Ctrl+R`, `Ctrl+W`, and `Ctrl+K`, always go to the focused flight, so a hotkey needs two of Ctrl, Alt, and Shift, or a function key.
 
 <details>
@@ -182,7 +220,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | Keys or action | What it does |
 | --- | --- |
 | **+ Flight** (the icon between **Launch** and **Mission**) | Start a flight in a folder you pick. |
-| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, model, and **Extra folders** Claude may use (`--add-dir`), then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. **Clone a repo...** clones a repository (an https or ssh URL, or one of your GitHub repos when `gh` is signed in) into a new folder and adds it as a row. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. |
+| **Launch** or `Ctrl+Shift+L` | Pick several folders (or a saved launch), tick the ones to start, add an optional first prompt (or give a flight its own with the **Prompt** button on its row), permission mode, model, and **Extra folders** Claude may use (`--add-dir`), then **Launch**. **Save launch** keeps the set for next time. The board shows the launched flights. **Clone a repo...** clones a repository (an https or ssh URL, or one of your GitHub repos when `gh` is signed in) into a new folder and adds it as a row. Tick **Worktree** on a row to run that flight in its own git worktree: a new branch starts from **From** (HEAD if empty), an existing branch is checked out, and launching again reuses the worktree. On a repo with open GitHub issues, the row's **Issue** picker makes the issue you pick that flight's first prompt and its worktree branch `issue-<number>` (it needs `gh`). |
 | A saved launch under **Launch** in the sidebar | Start all of its flights in one click, without opening the Launch dialog. |
 | **Mission** (at the top of the sidebar, `Ctrl+Shift+M`, or the switch in the Launch dialog) | Give a **Flight Director** a repo and a goal. It plans a crew of members (one or several, each with a task and the files it owns) and shows you the plan; nothing starts until you click **Approve**. Then it starts each member in its own worktree on its own branch. Members cannot edit each other's files, and every permission they need comes to you as a card in the app. When the crew is done, the Director merges their work, runs the tests, and lands it on your base branch, fast-forward only and never pushed, then cleans up the worktrees and branches. Click the mission's name in the sidebar for its view: plan, crew, permissions, and a log of every step. **Mission history** in the sidebar lists past missions and opens one read-only after its flights are closed. **Advanced** sets the base branch, permission mode, model, crew size, test command, and lets you write the crew yourself; **Save mission** keeps it for one click. |
 | **Remove worktree** on an exited flight | Deletes that flight's worktree folder once you answer Yes on its row, and asks again in a dialog if it has uncommitted changes. The branch is kept. |
@@ -210,7 +248,7 @@ Every hotkey can be changed under **Settings**, at the bottom of the sidebar. Ke
 | Window X | Hide to the tray. Flights keep running. |
 | `Ctrl+Shift+Q` or tray menu Quit | Stop every flight and exit; asks first if any flight is working or a file you are editing has unsaved changes. |
 | **?** at the bottom right of the sidebar, or `F1` | A guide to the whole app: what each status dot means, launches, worktrees, missions, layouts, Files and Git, and your hotkeys. Rest the pointer on any control that is not obvious for a tooltip. |
-| **Settings** (bottom of the sidebar) | Pages picked from a list on the left. **Notifications**: a toast for each finished run. **Font size**: the terminals'. **Hotkeys**. **Worktrees**: where launch worktrees go, and the ones still on disk, each with **Remove**. **Missions**: what new missions start with (members at most, permission mode, model), your goal templates, and instructions for every Director. **Updates**: the version, and updates from GitHub Releases (**Check now**, **Restart to update**). **Logs**: **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), and **Support page** (opens [`SUPPORT.md`](SUPPORT.md) on GitHub). **About**: what the licence allows, the licence and third-party notices, the changelog, support and security links, and donations. |
+| **Settings** (bottom of the sidebar) | Pages picked from a list on the left. **Notifications**: a toast for each finished run. **Font size**: the terminals'. **Hotkeys**. **Worktrees**: where launch worktrees go, and the ones still on disk, each with **Remove**. **Missions**: what new missions start with (members at most, permission mode, model), your goal templates, and instructions for every Director. **Assistant**: whether it runs, its permission mode and model, Claude in Chrome for it, Limited or Full, its log, and its quick actions. **Phone (unstable)**: phone access, Tailscale Serve, and paired phones. **Claude Code**: how long its sign-in is good for, and **Sign in to Claude Code**. **Updates**: the version, and updates from GitHub Releases (**Check now**, **Restart to update**). **Logs**: **Open logs folder**, **Copy diagnostics** (a short report for a bug report, with folder paths, names, and tokens removed), **Support page** (opens [`SUPPORT.md`](SUPPORT.md) on GitHub), and **Detailed logging** (a trace of everything the app does, off unless you turn it on, for a bug that is hard to pin down). **About**: what the licence allows, the licence and third-party notices, the changelog, support and security links, and donations. |
 
 </details>
 
@@ -283,20 +321,24 @@ The dev app and the installed app share `%APPDATA%\FlightDirector` unless `FD_PR
 | --- | --- |
 | `pnpm dev` | Builds the Node packages, starts the Vite dev server, and launches Electron. |
 | `pnpm test` | Runs the Vitest suite. Needs `git`; never needs `claude` or `gh`. |
+| `pnpm coverage` | The Vitest suite with v8 coverage: a summary, and an HTML report in `coverage\`. Not part of `pnpm verify`. |
 | `pnpm lint` / `pnpm format` | Biome check, or check and fix. |
 | `pnpm typecheck` | `tsc --noEmit` in every workspace. |
 | `pnpm build` | Compiles every workspace. |
 | `pnpm package` | Builds `release\dist\FlightDirector Setup <version>.exe` (NSIS) and `update.json`. Not part of `pnpm verify`. |
-| `pnpm update-app [x.y.z]` | Verify, bump the patch version (or set the higher version given), and commit and tag it. `git push --follow-tags` then starts the Release workflow. |
+| `pnpm update-app [x.y.z]` | Verify, run `pnpm audit` (it stops on an advisory not accepted in `scripts/audit-check.mjs`; see [`CONTRIBUTING.md`](CONTRIBUTING.md)), bump the patch version (or set the higher version given), and commit and tag it. `git push --follow-tags` then starts the Release workflow. |
 | `pnpm publish-release` | Create the version's GitHub release from its changelog section, with the installer and `update.json` attached. The Release workflow runs it; by hand only if the workflow cannot. |
 | `pnpm icons` | Redraw the app and tray icons into `apps/desktop/assets` (they are drawn in code; the results are committed). |
 | `pnpm brand` | Redraw the mark, lockup, README banner, and social card into `docs/brand` (rendered with Electron; needs Windows for the Bahnschrift wordmark). |
-| `pnpm verify` | Lint, typecheck, test, and build, stopping at the first failure. Run before every commit. |
+| `pnpm verify` | Lint, the privacy check (no real email address or home folder in a tracked file), typecheck, test, and build, stopping at the first failure. Run before every commit. |
+| `pnpm site` | Preview the website in `site/` at `http://127.0.0.1:4321`. Keep it in step with this README. |
+| `pnpm logs` | Read a detailed-logging trace (Settings, Logs) as a timeline, filtered by flight, area, level, or time. |
 | `pnpm demo` | After `pnpm build`: an isolated FlightDirector with demo repos in a temp folder and a stand-in for `claude`. It never touches your own data or a running app. |
 | `pnpm demo:drive` | The scripted tour of that demo (a mission, flights, then the Assistant), for recordings. Starts its own instance if none is running. |
 | `pnpm demo:shots` | Retake the README screenshots in `docs/images` (the mission's, the flights', the Assistant's, and the phone's) from a fresh demo instance. Look at each before committing. |
 | `pnpm demo:media` | Retake the GIFs and the trailer in `docs/images` from one recorded tour (needs ffmpeg). Look at each before committing. |
-| `pnpm e2e` | After `pnpm build`: a smoke test of the real app with the stand-in. Two flights must reach done, one through needs-you. Not part of `pnpm verify`. |
+| `pnpm demo:load` | After `pnpm build`: how many flights at once (`pnpm demo:load 10 50 100`): time to working and done, memory, and the page's long tasks. With the stand-in, so not real sessions' memory. |
+| `pnpm e2e` | After `pnpm build`: a smoke test of the real app with the stand-in. Two flights must reach done, one through needs-you. Not part of `pnpm verify`; CI runs it on every push to `main` and nightly (`e2e.yml`). |
 
 </details>
 
@@ -370,7 +412,8 @@ FlightDirector.cmd   Double-click launcher for running from the repo
 | v1 | Daily driver | Done | Replaces an eight-editor-window workflow for a full week. |
 | v2 | Constellation | Done (1.1.0) | Several flights on one repo: grouped launch, overlap warnings, conflict prediction, and a shared MCP board. |
 | v3 | Flight Director | Done (1.4.0) | One flight leads a mission: plans the crew, starts members once you approve, enforces who owns which file, brings every permission to you, merges and tests the work, and lands it on your base branch. |
-| v4 | Phone access | Usable but unstable (1.13.0) | The board, terminals, permission cards, and the Assistant from a paired phone, over your own tailnet. |
+| v4 | The Assistant | Done (1.10.0) | One more Claude Code session that reads the whole board, answers what needs you, and runs flights and missions within limits, asking on a card past them; Full lets it act as you; quick actions repeat every few minutes (1.14.0). |
+| v5 | Phone access | Usable but unstable (1.13.0) | The board, terminals, permission cards, and the Assistant from a paired phone, over your own tailnet. |
 
 </details>
 

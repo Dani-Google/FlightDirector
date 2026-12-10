@@ -30,6 +30,7 @@
         <nav aria-label="Sections">
           <a href="#missions">Missions</a>
           <a href="#flights">Flights</a>
+          <a href="#assistant">Assistant</a>
           <a href="#security">Security</a>
           <a href="#install">Install</a>
           <a href="https://github.com/TMHSDigital/FlightDirector">GitHub</a>
@@ -178,8 +179,42 @@
             <p>Flights run on in the tray. Quit offers to resume each one next time.</p>
           </li>
           <li>
-            <h3>Ask the Assistant</h3>
-            <p>One more session, pinned at the top, that you can ask what needs you, and that starts and prompts flights for you. Past its limits it asks you first.</p>
+            <h3>Sign in without a terminal</h3>
+            <p>A quiet line says how long Claude Code's sign-in is good for, and opens its own sign-in in a tile. The app never sees a token.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section id="assistant" class="section">
+        <p class="eyebrow">The Assistant</p>
+        <h2>Ask what needs you. It runs the rest within your limits.</h2>
+        <div class="window wide">
+          <img
+            src="images/assistant.gif"
+            loading="lazy"
+            alt="The Assistant in the list view: asked what needs me, it answers with what is on the board, then asks on a card before starting a flight with a looser permission mode, and the flight starts once allowed."
+          />
+        </div>
+        <ul class="grid">
+          <li>
+            <h3>It knows the whole board</h3>
+            <p>One more Claude Code session, at the top of the flight list. Ask what needs you, what a flight did, or how a mission is going.</p>
+          </li>
+          <li>
+            <h3>It acts within limits</h3>
+            <p>It starts, prompts, and stops flights. Anything past its limits, a close, or a clone waits on a card until you allow it.</p>
+          </li>
+          <li>
+            <h3>Quick actions on repeat</h3>
+            <p>Saved prompts in one click, and one can repeat every few minutes, asking you about every flight that finished or sits idle.</p>
+          </li>
+          <li>
+            <h3>Full is yours to turn on</h3>
+            <p>Off by default, behind a warning. Only then does it answer permissions and approve plans as you. Everything it does is logged.</p>
+          </li>
+          <li>
+            <h3>From your phone</h3>
+            <p>Usable but unstable, and off by default: the board, cards, and the Assistant on a phone paired over your own Tailscale network.</p>
           </li>
         </ul>
       </section>
