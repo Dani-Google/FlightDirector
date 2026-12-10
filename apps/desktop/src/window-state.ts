@@ -56,7 +56,7 @@ export function onScreen(bounds: Rect | undefined, areas: readonly Rect[]): Rect
 
 export function readWindowState(file: string): WindowState {
   try {
-    return parseWindowState(JSON.parse(readFileSync(file, 'utf8')));
+    return parseWindowState(JSON.parse(readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
   } catch {
     return {};
   }
