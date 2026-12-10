@@ -27,8 +27,7 @@ function renameWithRetry(from: string, to: string, move: Rename = rename): Promi
 
 export type ReadText = (file: string) => Promise<string>;
 
-const readUtf8: ReadText = async (file) =>
-  (await readFile(file, 'utf8')).replace(/^\uFEFF/, '');
+const readUtf8: ReadText = async (file) => (await readFile(file, 'utf8')).replace(/^\uFEFF/, '');
 
 /**
  * A file's text, or null if it does not exist. Only ENOENT means missing: a busy file is read
