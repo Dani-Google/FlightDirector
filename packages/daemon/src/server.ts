@@ -83,6 +83,8 @@ export function createDaemonServer(token: string, given: DaemonServices): http.S
       missions: missionList(services),
       preflight: given.preflight ?? { missing: [] },
       signIn: services.signIn.state(),
+      // The last ten minutes of the detailed trace, at most 300 events, when it is on.
+      trace: trace.recent(10 * 60_000).slice(-300),
     });
   const full: Services = { ...services, report };
   wirePushes(full);

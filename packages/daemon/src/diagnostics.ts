@@ -18,6 +18,7 @@ import {
   ToolName,
   timeLeft,
 } from '@fd/shared';
+import type { TraceLine } from './trace.js';
 
 /** The kinds of name the report replaces, each by its own placeholder (`<repo>`, `<branch>`). */
 const NAME_KINDS = ['user', 'host', 'mission', 'flight', 'repo', 'branch'] as const;
@@ -292,6 +293,8 @@ export interface DiagnosticsFacts {
   signIn?: SignInState;
   /** When the report is made, for the time left on the sign-in. */
   now?: number;
+  /** The recent detailed trace, while detailed logging is on (#406). */
+  trace?: readonly TraceLine[];
 }
 
 /** "signed in (claude.ai, firstParty), ends in 3 days", "not signed in", or "not known". */
@@ -345,6 +348,16 @@ export function diagnosticsReport(facts: DiagnosticsFacts): string {
       (e) =>
         `- ${new Date(e.at).toISOString()} ${clean(e.text).slice(0, MAX_REPORT_ERROR).replaceAll('\n', '\n  ')}`,
     ),
+    ...(facts.trace?.length
+      ? [
+          `Recent trace (${facts.trace.length} event${facts.trace.length === 1 ? '' : 's'}):`,
+          ...facts.trace.map((l) =>
+            clean(
+              `- ${new Date(l.t).toISOString()} ${l.lvl} ${l.proc} ${l.c} ${l.e}${l.id ? ` ${JSON.stringify(l.id)}` : ''}${l.d !== undefined ? ` ${JSON.stringify(l.d)}` : ''}`,
+            ).slice(0, MAX_REPORT_ERROR),
+          ),
+        ]
+      : []),
     'Paths, names, and tokens were replaced by placeholders such as <path>.',
   ];
   return lines.join('\n');
@@ -377,6 +390,7 @@ export async function daemonDiagnostics(
     missions: readonly MissionInfo[];
     preflight: Preflight;
     signIn?: SignInState;
+    trace?: readonly TraceLine[];
   },
   now: number = Date.now(),
 ): Promise<string> {
@@ -394,6 +408,7 @@ export async function daemonDiagnostics(
     errors: source.errors.list(),
     uptimeMs: now - source.startedAt,
     ...(state.signIn ? { signIn: state.signIn } : {}),
+    ...(state.trace?.length ? { trace: state.trace } : {}),
     now,
     details: privateDetails({
       tokens: state.tokens,

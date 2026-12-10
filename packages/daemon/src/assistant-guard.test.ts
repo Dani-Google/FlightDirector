@@ -84,3 +84,24 @@ describe.runIf(process.platform === 'win32')('the guard on the Assistant flight'
     }
   });
 });
+
+const read = (tool: string, input: Record<string, unknown>) =>
+  guardedCall({ tool_name: tool, tool_input: input }, at);
+
+describe.runIf(process.platform === 'win32')('the Assistant and the logs (#406)', () => {
+  it('refuses reading the logs folder, with any of its read tools', () => {
+    const logs = `${dataDir}\\logs`;
+    expect(read('Read', { file_path: `${logs}\\trace-2026-12-10T09-00-00.jsonl` })).not.toBeNull();
+    expect(read('Read', { file_path: '..\\logs\\daemon.log' })).not.toBeNull();
+    expect(read('Grep', { pattern: 'x', path: logs })).not.toBeNull();
+    expect(read('Glob', { pattern: '*.jsonl', path: `${logs}\\` })).not.toBeNull();
+    expect(read('Grep', { pattern: 'x', path: dataDir })).not.toBeNull();
+  });
+
+  it('lets it read anything else, its own folder included', () => {
+    expect(read('Read', { file_path: 'notes.md' })).toBeNull();
+    expect(read('Read', { file_path: 'D:\\repos\\api\\README.md' })).toBeNull();
+    expect(read('Grep', { pattern: 'x', path: 'D:\\repos\\api' })).toBeNull();
+    expect(read('Grep', { pattern: 'x' })).toBeNull();
+  });
+});

@@ -17,6 +17,12 @@ const FILE_TOOLS: Readonly<Record<string, string>> = {
   NotebookEdit: 'notebook_path',
 };
 const SHELL_TOOLS: ReadonlySet<string> = new Set(['Bash', 'PowerShell']);
+/** The tools that read, by the input field that names where. */
+const READ_TOOLS: Readonly<Record<string, string>> = {
+  Read: 'file_path',
+  Grep: 'path',
+  Glob: 'path',
+};
 
 /** A path or a command with one kind of slash and in one case, for looking a folder up in it. */
 const flat = (text: string) => text.replace(/\//g, '\\').replace(/\\+/g, '\\').toLowerCase();
@@ -39,6 +45,18 @@ export function guardedCall(
     const full = path.resolve(at.own, file);
     return isInside(full, at.dataDir) && !isInside(full, at.own)
       ? "FlightDirector's own files are not the Assistant's to change. Use your tools for the app, or tell the user what to change in Settings."
+      : null;
+  }
+  const reads = Object.hasOwn(READ_TOOLS, tool) ? READ_TOOLS[tool] : undefined;
+  if (reads) {
+    const where = input[reads];
+    if (typeof where !== 'string' || !where) return null;
+    const full = path.resolve(at.own, where);
+    // The logs hold what every flight did, and the trace is the user's to read (#406): never the
+    // logs folder, nor a search of the app's data that would take it in.
+    const logs = path.join(at.dataDir, 'logs');
+    return isInside(full, logs) || (isInside(logs, full) && isInside(full, at.dataDir))
+      ? "FlightDirector's logs are not the Assistant's to read. Ask the user if something in them matters."
       : null;
   }
   if (SHELL_TOOLS.has(tool)) {

@@ -556,3 +556,46 @@ describe('daemonDiagnostics', () => {
     expect(some).toContain('Programs: claude found, git found, curl found, gh not found');
   });
 });
+
+describe('diagnostics with detailed logging on (#406)', () => {
+  const base = {
+    appVersion: '1.5.3',
+    system: 'Windows 11 Pro 10.0.26100 x64',
+    node: '22.14.0',
+    preflight: { missing: [] },
+    versions: { git: null, gh: null },
+    flights: [],
+    missions: [],
+    errors: [],
+    uptimeMs: 1000,
+    details: DETAILS,
+    now: Date.UTC(2026, 11, 2, 12),
+  };
+
+  it('adds the recent trace, with paths, names, and tokens replaced', () => {
+    const report = diagnosticsReport({
+      ...base,
+      trace: [
+        {
+          t: Date.UTC(2026, 11, 2, 11, 59),
+          seq: 7,
+          lvl: 'info',
+          proc: 'daemon',
+          c: 'flights',
+          e: 'status',
+          id: { flightId: 'f1' },
+          d: { cwd: String.raw`D:\Client Work\acme-billing`, token: HOOK_TOKEN, to: 'done' },
+        },
+      ],
+    });
+    expect(report).toContain('Recent trace (1 event):');
+    expect(report).toContain('flights status');
+    expect(report).toContain('"to":"done"');
+    expect(report).not.toContain('acme-billing');
+    expect(report).not.toContain(HOOK_TOKEN);
+  });
+
+  it('says nothing of a trace when there is none', () => {
+    expect(diagnosticsReport(base)).not.toContain('Recent trace');
+  });
+});
