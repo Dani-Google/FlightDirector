@@ -47,6 +47,14 @@ describe('LayoutStore', () => {
     expect(await new LayoutStore(file).get()).toEqual(state);
   });
 
+  it('reads a file saved with a UTF-8 BOM instead of setting it aside', async () => {
+    const file = path.join(dir, 'layouts.json');
+    const state = { last: layout, saved: [] };
+    await writeFile(file, '\uFEFF' + JSON.stringify(state));
+    expect(await new LayoutStore(file).get()).toEqual(state);
+    expect(await readdir(dir)).toEqual(['layouts.json']);
+  });
+
   it('treats a corrupt or invalid file as empty, keeping the original aside', async () => {
     const file = path.join(dir, 'layouts.json');
     await writeFile(file, '{ not json');
