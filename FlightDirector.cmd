@@ -6,7 +6,7 @@ cd /d "%~dp0"
 
 where pnpm >nul 2>nul
 if errorlevel 1 (
-  echo pnpm was not found on PATH. Install Node.js 22.12 or later (an even release), then run: corepack enable
+  echo pnpm was not found on PATH. Install Node.js 22.12 or later (an even release^), then run: corepack enable
   pause
   exit /b 1
 )
