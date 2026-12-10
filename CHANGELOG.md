@@ -4,6 +4,8 @@ What changed in each FlightDirector release, newest first. Versions match the in
 
 ## Unreleased
 
+## 1.15.0 (2026-12-10)
+
 ### Added
 
 - **Detailed logging, for finding a bug from the log alone.** Turn it on in Settings, Logs (Info, Debug, or Trace; off by default). Every flight's status changes and what caused them, hooks, permission cards, the Assistant's and Directors' tool calls, requests, connections, resizes, and what the windows and the app's main process did are written one per line to a trace in the logs folder, and the last ten minutes go into Copy diagnostics. Tokens are never written, and what you type, prompts, and terminal output only as their length unless you turn on Include content. `pnpm logs` reads it as a timeline, filtered by flight, mission, or time. The Assistant cannot read the logs or change the setting (#406).
