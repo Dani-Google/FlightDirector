@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, rename, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { JsonFileWriter, type Rename, writeFlushed } from './json-file.js';
+import { JsonFileWriter, readIfExists, type Rename, writeFlushed } from './json-file.js';
 
 let dir: string;
 beforeEach(async () => {
@@ -96,5 +96,13 @@ describe('JsonFileWriter on a busy file', () => {
     const missing = failing('ENOENT');
     await expect(new JsonFileWriter(file, missing.move).write({ n: 1 })).rejects.toThrow('ENOENT');
     expect(missing.calls.n).toBe(1);
+  });
+});
+
+describe('readIfExists', () => {
+  it('strips a leading UTF-8 BOM', async () => {
+    const file = path.join(dir, 'data.json');
+    await writeFile(file, '\uFEFF{"n":1}');
+    expect(await readIfExists(file)).toBe('{"n":1}');
   });
 });
