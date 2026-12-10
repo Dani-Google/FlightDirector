@@ -16,6 +16,7 @@ import {
   type SignInState,
 } from '@fd/shared';
 import { DROPPED_LIST_ERROR } from './daemonError';
+import { traceUi } from './uiTrace';
 
 /** The part of a browser WebSocket the client uses, so tests can pass a fake. */
 export interface SocketLike {
@@ -127,6 +128,7 @@ export class DaemonClient {
           'board: a message from the daemon did not pass the schema:',
           String(event.data).slice(0, 300),
         );
+        traceUi('ws', 'schema failure', {}, { type: messageType(String(event.data)) });
         // A dropped flight list leaves every row as it was, which looks like a working board:
         // raise the daemon error notice, once until a list arrives that can be read.
         if (!this.#listDropped && messageType(String(event.data)) === 'flights') {

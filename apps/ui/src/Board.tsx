@@ -131,6 +131,7 @@ import { Switcher } from './Switcher';
 import { type BulkId, rowFlights } from './selection';
 import { confirmUnsaved, useBoard } from './store';
 import { TilePicker } from './TilePicker';
+import { traceUi } from './uiTrace';
 import { useCloseWithUndo } from './useCloseWithUndo';
 import { type SelectHow, useSelection } from './useSelection';
 import { useSidePanel } from './useSidePanel';
@@ -274,6 +275,7 @@ export function Board({
   // Which tab Launch opens on: Mission from the Mission button or hotkey (#244).
   const [launchKind, setLaunchKind] = useState<'flights' | 'mission'>('flights');
   const openLaunch = (kind: 'flights' | 'mission') => {
+    traceUi('dialog', 'launch', {}, { kind });
     setLaunchKind(kind);
     setLaunchOpen(true);
   };
@@ -380,6 +382,7 @@ export function Board({
       keepAssistantTile(api, () =>
         restoreBoard(api, onBoard, useBoard.getState().layouts.last, false),
       );
+      traceUi('board', 'built', {}, { flights: onBoard.length });
       built.current = true;
     } else {
       fillEmptyTiles(api, unplaced(onBoard, placed.current));
@@ -390,6 +393,7 @@ export function Board({
   // A preset shows tiles, so it leaves the list view (#253).
   const preset = (p: Preset) => {
     if (!api || !confirmUnsaved('Change the layout')) return;
+    traceUi('board', 'preset', {}, { tiles: p });
     keepAssistantTile(api, () =>
       applyPreset(api, p, onBoardOnly(withoutAssistant(useBoard.getState().flights))),
     );

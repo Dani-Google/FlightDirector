@@ -5531,3 +5531,17 @@ html.phone .row-quick > button:not(.row-more) {
 .assistant-list > .repeat-line {
   margin-top: 6px;
 }
+
+/* Detailed logging is on: a quiet word in the flight list's foot, amber as a caution. */
+.sidebar-link.logging-on {
+  color: var(--amber);
+}
+
+.logging-settings {
+  margin-bottom: 16px;
+}
+
+.logging-settings label.row {
+  align-items: flex-start;
+  gap: 8px;
+}

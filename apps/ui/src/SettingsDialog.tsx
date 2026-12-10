@@ -23,6 +23,7 @@ import type { LaunchApi, PhoneApi } from './daemon';
 import { useDialogFocus } from './dialogFocus';
 import { SUPPORT_URL } from './HelpDialog';
 import { HotkeysEditor } from './HotkeysEditor';
+import { LoggingSettings } from './LoggingSettings';
 import { MODES } from './launchForm';
 import { MissionTemplatesSettings } from './MissionTemplatesSettings';
 import { PageNav } from './PageNav';
@@ -571,6 +572,7 @@ export function SettingsDialog({
 
             <section id="settings-logs" role="tabpanel" hidden={page !== 'logs'}>
               <h3>Logs</h3>
+              <LoggingSettings settings={settings} onSaveSettings={onSaveSettings} />
               <p className="muted">
                 The daemon's messages and errors are kept in daemon.log. For a bug report, copy the
                 diagnostics instead: versions, counts, and the last daemon errors, with folder

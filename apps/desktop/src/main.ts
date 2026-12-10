@@ -20,6 +20,7 @@ import { daemonFlights, daemonPhonePort, startDaemon } from './daemon-process.js
 import { parseDevCwds } from './dev-cwds.js';
 import { editorEnv, findVsCode } from './editor.js';
 import { registerHotkeys } from './global-hotkeys.js';
+import { MainTrace, traceSender } from './main-trace.js';
 import { flightFolder, openFlightFolder, openLegal } from './open-actions.js';
 import { startPopouts } from './popouts.js';
 import { onDaemonClosed } from './supervise.js';
@@ -57,6 +58,8 @@ app
     // and the answer goes back on its stdin. Set once the windows exist; until then, and for a
     // line that is not a request, nothing is answered and the daemon says the window is not there.
     let windowControl: WindowControl | null = null;
+    // Electron main's events for the detailed trace (main-trace.ts), once the daemon is up.
+    let mainTrace: MainTrace | null = null;
     const onDaemonRequest = (line: string, answer: (line: string) => void) => {
       let request: ReturnType<typeof WindowRequest.safeParse>;
       try {
@@ -65,7 +68,11 @@ app
         return;
       }
       if (!request.success || !windowControl) return;
-      void windowControl.handle(request.data).then((result) => answer(JSON.stringify(result)));
+      const asked = request.data;
+      void windowControl.handle(asked).then((result) => {
+        mainTrace?.event('window', asked.tool, { request: String(asked.id) }, { ok: result.ok });
+        answer(JSON.stringify(result));
+      });
     };
     let daemon = await startDaemon(log, onDaemonRequest);
     // Updated in place when the daemon is restarted; the renderer reads it on every load.
@@ -74,6 +81,8 @@ app
       token: daemon.ready.token,
       devCwds: parseDevCwds(process.env.FD_DEV_CWD, process.cwd()),
     };
+    mainTrace = new MainTrace(traceSender(connection));
+    mainTrace.event('daemon', 'ready', {}, { port: connection.port, version: app.getVersion() });
     // The token unlocks every flight, so only the app's own windows (the board and pop-outs, which
     // never navigate away from the UI) get it, and never a frame inside them.
     ipcMain.handle('fd:connection', (event) =>
@@ -94,6 +103,8 @@ app
     const workAreas = () => screen.getAllDisplays().map((d) => d.workArea);
     const boardBounds = onScreen(windowState.board?.bounds, workAreas());
     const win = createWindow('', boardBounds);
+    // Each message the board sends main (not the answers it waits on), by channel only.
+    win.webContents.on('ipc-message', (_event, channel) => mainTrace?.event('ipc', channel));
     if (boardBounds && windowState.board?.maximized) win.maximize();
     let boardTimer: ReturnType<typeof setTimeout> | undefined;
     const rememberBoard = () => {
@@ -304,7 +315,20 @@ app
     );
     ipcMain.handle('fd:phone-serve', async (event, raw: unknown) =>
       fromWindow(event, win.webContents) && typeof raw === 'boolean'
-        ? phoneServe(await tailscale, await daemonPhonePort(connection), raw ? 'on' : 'off')
+        ? phoneServe(await tailscale, await daemonPhonePort(connection), raw ? 'on' : 'off').then(
+            (status) => {
+              mainTrace?.event(
+                'tailscale',
+                raw ? 'serve on' : 'serve off',
+                {},
+                {
+                  serving: status.serving,
+                  error: status.error,
+                },
+              );
+              return status;
+            },
+          )
         : null,
     );
 
@@ -387,6 +411,7 @@ app
           quitting: () => quitting,
           askRestart: async () => {
             log.write(`daemon exited unexpectedly (code ${code})\n`);
+            mainTrace?.event('daemon', 'exited unexpectedly', {}, { code });
             const why = `Last lines of ${log.file}:\n${log.tail(8)}`;
             showWindow(win);
             // Windows may keep the dialog from taking focus; flash the taskbar button instead.
@@ -412,6 +437,7 @@ app
             daemon = next;
             connection.port = next.ready.port;
             connection.token = next.ready.token;
+            mainTrace?.event('daemon', 'restarted', {}, { port: next.ready.port });
           },
           rearm: supervise,
           reload: () => {

@@ -36,6 +36,7 @@ import {
   type LaunchApi,
   launchApi,
   openSocket,
+  postTrace,
   putLayouts,
   putSettings,
   resumeFlight,
@@ -50,6 +51,7 @@ import { flightsPushed } from './pendingClose';
 import { onPhone, phoneToken } from './phone';
 import { useBoard } from './store';
 import { Tooltips } from './Tooltips';
+import { setUiTraceSender, traceUi } from './uiTrace';
 
 type State =
   | { kind: 'loading' }
@@ -69,6 +71,13 @@ type State =
 // Window control for the Assistant (docs/SPEC.md, Assistant): this window answers Electron main
 // about its own controls, tells it when the user takes over, and shows when it is being driven.
 installAssistantDrive(() => window.fd.assistantInterrupted());
+// An error the page did not catch goes into the detailed trace, when it is on.
+window.addEventListener('error', (e) =>
+  traceUi('page', 'error', {}, { message: e.message, at: `${e.filename}:${e.lineno}` }),
+);
+window.addEventListener('unhandledrejection', (e) =>
+  traceUi('page', 'unhandled rejection', {}, { message: String(e.reason).slice(0, 300) }),
+);
 window.fd.onAssistantDriving((on) => useBoard.setState({ assistantDriving: on === true }));
 
 function App() {
@@ -91,6 +100,9 @@ function App() {
       ]);
       if (cancelled) return;
       useBoard.setState({ layouts, resumable, settings, disconnected: false });
+      // The page's own events for the detailed trace; a phone has no route for them.
+      if (!onPhone) setUiTraceSender((events) => postTrace(conn, events));
+      traceUi('board', 'connected', {}, { phone: onPhone });
       // What the daemon did not find shows in the empty board; the board works without knowing.
       getPreflight(conn).then(
         (preflight) => {

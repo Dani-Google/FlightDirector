@@ -163,6 +163,10 @@ export function SidebarFoot({
 }) {
   const hotkeys = resolveHotkeys(useBoard((s) => s.settings));
   const update = useBoard((s) => s.update);
+  // Detailed logging above info writes every event: the foot says so while it is on.
+  const logging = useBoard(
+    (s) => s.settings.logging?.level === 'debug' || s.settings.logging?.level === 'trace',
+  );
   return (
     <>
       <div className="sidebar-controls">
@@ -234,6 +238,16 @@ export function SidebarFoot({
           Settings
         </button>
         {update && <span className="version">v{update.current}</span>}
+        {logging && (
+          <button
+            type="button"
+            className="sidebar-link logging-on"
+            title="Detailed logging is on: every event is written to the logs folder. Settings, Logs turns it off."
+            onClick={() => onSettings('logs')}
+          >
+            Logging
+          </button>
+        )}
         {update?.available && (
           <button
             type="button"

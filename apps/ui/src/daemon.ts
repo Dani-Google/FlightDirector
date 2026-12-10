@@ -45,6 +45,7 @@ import {
   type SearchHit,
   SearchHits,
   Settings,
+  type WindowTraceEvent,
   WorktreeChanges,
 } from '@fd/shared';
 import type { GitApi } from './GitPanel';
@@ -508,6 +509,11 @@ export async function getLayouts(conn: DaemonConnection): Promise<LayoutsState> 
 
 export async function putLayouts(conn: DaemonConnection, state: LayoutsState): Promise<void> {
   await request(conn, 'PUT', '/layouts', state);
+}
+
+/** The page's own trace events, to the daemon's detailed trace (POST /trace). */
+export async function postTrace(conn: DaemonConnection, events: WindowTraceEvent[]): Promise<void> {
+  await request(conn, 'POST', '/trace', { events });
 }
 
 export function openSocket(conn: DaemonConnection): WebSocket {

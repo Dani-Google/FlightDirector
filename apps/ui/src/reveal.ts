@@ -4,6 +4,7 @@ import { showFlight, vacateFlightTile } from './dock';
 import { flightLabel } from './layout';
 import { onPhone } from './phone';
 import { useBoard } from './store';
+import { traceUi } from './uiTrace';
 
 /** The flights the board may place in tiles: all but those in their own pop-out windows. */
 export function onBoardOnly(list: readonly FlightInfo[]): FlightInfo[] {
@@ -17,6 +18,7 @@ export function revealFlight(
   flight: FlightInfo,
   target?: Parameters<typeof showFlight>[2],
 ): void {
+  traceUi('board', 'show flight', { flightId: flight.id });
   if (useBoard.getState().poppedOut.includes(flight.id)) window.fd.focusPopout(flight.id);
   else if (api) showFlight(api, flight, target);
   if (onPhone) showPhoneTerminal(api);
