@@ -35,6 +35,7 @@ export const HELP_TOPICS = [
   { id: 'starting', label: 'Starting flights' },
   { id: 'missions', label: 'Missions' },
   { id: 'assistant', label: 'Assistant' },
+  { id: 'phone', label: 'Phone access' },
   { id: 'rows', label: 'Flight actions' },
   { id: 'tiles', label: 'Tiles' },
   { id: 'files-git', label: 'Files and Git' },
@@ -139,8 +140,8 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                   and <strong>Deny</strong>, so you can answer every flight in one place. Each
                   answer is for that one call. Claude's own prompt stays in the flight's tile, and
                   answering there works too. With the flight list collapsed, a red count on the rail
-                  says how many wait. Only you can answer; a mission's flights ask under their
-                  mission.
+                  says how many wait. Only you can answer (here or from a paired phone), or the
+                  Assistant once you turn on Full; a mission's flights ask under their mission.
                 </p>
               </Topic>
 
@@ -165,6 +166,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     On a repo with open GitHub issues (and the GitHub CLI signed in), a launch row
                     has an <strong>Issue</strong> picker: the issue you pick becomes that flight's
                     first prompt, and its worktree branch is <code>issue-&lt;number&gt;</code>.
+                  </li>
+                  <li>
+                    <strong>Clone a repo...</strong> in Launch clones an https or ssh address into a
+                    new folder you name, ready to start flights in.
                   </li>
                   <li>
                     <strong>Recent</strong> in the sidebar lists the folders you used last; click
@@ -223,62 +228,78 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
               <Topic id="assistant" title="The Assistant: an agent you can ask">
                 <p>
                   The <strong>Assistant</strong> is one more Claude Code session, pinned at the top
-                  of the flight list. It starts with the app and keeps its conversation from one run
-                  to the next. Click its row, or press its hotkey from any app, to show its tile,
-                  then ask in plain words: what needs you, what each flight did today, how a mission
-                  is going, which issues a repo has open.
+                  of the flight list, and at the top of the list view with a box to ask it and its
+                  quick actions. It is on unless you turn it off in Settings, Assistant, and keeps
+                  its conversation from one run to the next. Click its row, or press{' '}
+                  <code>{hotkeys.assistant}</code> from any app, then ask in plain words: what needs
+                  you, what each flight did today, how a mission is going, which issues a repo has
+                  open. It runs in its own folder in the app's data, not in one of your repos.
                 </p>
+                <h4>Limited</h4>
                 <p>
-                  It reads the app through tools FlightDirector gives it (flights and their output,
-                  missions, permission cards, settings, saved launches, a repo's open issues), and
-                  acts through them too: it can start launches and missions, type a prompt into a
-                  flight that is idle or done, and stop a flight. It runs in its own folder in the
-                  app's data, not in one of your repos, and Claude Code asks whether to trust that
-                  folder the first time.
+                  It starts in Limited. It reads the app through tools FlightDirector gives it and
+                  acts through them: it starts launches and missions, types a prompt into a flight
+                  that is idle or done, and stops flights. Anything past its limits waits on a{' '}
+                  <strong>The Assistant asks</strong> card under its row, with{' '}
+                  <strong>Allow</strong> and <strong>Deny</strong>: a start with a looser permission
+                  mode than yours, with Claude in Chrome, or in a whole drive, your home folder, or
+                  the app's data, and every close of a flight or removal of a worktree. It never
+                  types into a flight that needs you, nor a command (text that starts with /, !, or
+                  #), and cannot answer a permission card, approve a plan, land a mission, or change
+                  a setting.
                 </p>
+                <h4>Full</h4>
                 <p>
-                  Some things it asks you first, with a card under its row that says what it wants
-                  to do and why, with <strong>Allow</strong> and <strong>Deny</strong>: a start with
-                  a looser permission mode than yours, in a whole drive, or in your home folder, and
-                  every close of a flight or removal of a worktree. It never types into a flight
-                  that is waiting on you, and never a command (text that starts with /, !, or #). It
-                  cannot answer a permission card, approve a plan, land a mission, or change a
-                  setting: for those it tells you where to click. Everything it does is kept in a
-                  log on this machine.
+                  <strong>Full</strong> ("act as me") is off until you turn it on in Settings,
+                  Assistant, behind a warning. Then it acts as you, without asking: it answers
+                  permission cards (never its own), approves plans, lands and abandons missions,
+                  closes flights, removes worktrees, and changes settings. It is dangerous: anything
+                  it reads (an issue, a README, a flight's output) could steer it. It can never turn
+                  Full on itself, and each time FlightDirector starts it is back in Limited until
+                  you click <strong>Keep Full</strong> on the board. In Full it can also use this
+                  window with the mouse and keyboard, never its own controls, the Assistant,
+                  Hotkeys, and Phone settings, detailed logging, or an app hotkey; the board then
+                  says <strong>The Assistant is using the app</strong> with <strong>Stop</strong>,
+                  and your own mouse or keyboard stops it at once.
                 </p>
+                <h4>Quick actions and Repeat</h4>
                 <p>
-                  <strong>Full</strong> ("act as me") is a second level you can turn on in{' '}
-                  <strong>Settings</strong>, under <strong>Assistant</strong>, behind a warning. In
-                  Full the Assistant acts with your authority: it answers permission cards (never
-                  its own), approves plans, asks a Director to land, abandons missions, closes
-                  flights, removes worktrees, and changes settings, without asking. It is dangerous,
-                  because anything it reads (an issue, a README, a flight's output) could steer it.
-                  It can never turn Full on itself, and each time FlightDirector starts it is back
-                  in Limited until you click Keep Full on the board. While Full is on its row says
-                  so, and Settings shows the log of everything it did.
-                </p>
-                <p>
-                  The Assistant can also look at this window (a picture and a list of its controls),
-                  and in Full use it with the mouse and keyboard as you would, never anything else
-                  on your desktop. Its own row, tile, cards, and settings, the Hotkeys page, and the
-                  warning before Full refuse it, and it cannot press an app hotkey. While it does,
-                  the board says <strong>The Assistant is using the app</strong> with{' '}
-                  <strong>Stop</strong>; your own mouse or keyboard stops it at once.
-                </p>
-                <p>
-                  <strong>Quick actions</strong> above its terminal type a saved prompt to it with
-                  one click (also in the command palette, as "Assistant: ..."). One that ends with
-                  ... is left for you to finish. Add your own and hide the built-in ones in{' '}
-                  <strong>Settings</strong>, under <strong>Assistant</strong>.
+                  <strong>Quick actions</strong> above its terminal (and in the command palette, as
+                  "Assistant: ...") type a saved prompt to it with one click; one that ends with ...
+                  is left for you to finish. <strong>Repeat...</strong> runs one every few minutes
+                  on its own, always at Limited, with a line showing when it runs next and{' '}
+                  <strong>Stop</strong>; after a restart the board asks before it repeats again.
+                  Settings, Assistant holds your own quick actions and the Assistant log: everything
+                  it did in the app.
                 </p>
                 <p>
                   A finished reply raises no toast and is not counted in the tray; when the
-                  Assistant itself needs you, it shows red like any flight, and its permission cards
-                  sit under its row. In the list view it is above the table, with its last reply and
-                  a box to ask it something there. It is left out of Clear finished, Clear exited,
-                  the selection bar, and the list view's ticks. If it exits, its row offers{' '}
-                  <strong>Start Assistant</strong>. Turn it off in <strong>Settings</strong>, under{' '}
-                  <strong>Assistant</strong>.
+                  Assistant needs you, it shows red like any flight. It is left out of Clear
+                  finished, Clear exited, the selection bar, and the list view's ticks. If it exits,
+                  its row offers <strong>Start Assistant</strong>.
+                </p>
+              </Topic>
+
+              <Topic id="phone" title="Phone access">
+                <p>
+                  Use FlightDirector from your phone, over your own Tailscale network. It is off
+                  until you turn it on in Settings, <strong>Phone (unstable)</strong>, and it is
+                  new: expect rough edges. Tailscale must be on this PC and the phone, signed in to
+                  the same tailnet. Tailscale needs one serve command:{' '}
+                  <strong>Set up for me</strong> runs it, or <strong>Copy</strong> it and run it
+                  yourself. Nothing is reachable from the public internet.
+                </p>
+                <p>
+                  <strong>Pair a phone</strong> shows a QR code to scan with the phone's camera; its
+                  code works once, for five minutes. Settings then shows the phone's name and
+                  tailnet login: <strong>Allow</strong> it only if it is your phone. A paired phone
+                  is as powerful as sitting at this PC, so <strong>Remove</strong> a lost one at
+                  once.
+                </p>
+                <p>
+                  A paired phone can watch and type into flights, answer permission cards, approve
+                  plans, start and stop flights, use Files and Git, and talk to the Assistant.
+                  Settings, the Assistant's level, and pairing stay at the PC.
                 </p>
               </Topic>
 
@@ -319,10 +340,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     To act on several flights together, select them: <code>Ctrl+click</code> a row
                     (or press Space on it), and <code>Shift+click</code> for every row from the last
                     one to this one. A bar at the foot of the list then offers <strong>Stop</strong>
-                    , <strong>Close</strong>, <strong>Mute</strong>, <strong>Show</strong>, and{' '}
-                    <strong>Prompt</strong>, each with the number of selected flights it applies to.
-                    A flight that a filter or a collapsed group hides is deselected.{' '}
-                    <code>Esc</code> clears the selection.
+                    , <strong>Stop and close</strong>, <strong>Close</strong>, <strong>Mute</strong>{' '}
+                    (or <strong>Unmute</strong>), <strong>Show</strong>, and <strong>Prompt</strong>
+                    , each with the number of selected flights it applies to. A flight that a filter
+                    or a collapsed group hides is deselected. <code>Esc</code> clears the selection.
                   </li>
                   <li>
                     <strong>Rename</strong> gives it a name of its own. <strong>Mute</strong>{' '}
@@ -433,6 +454,13 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     and instructions for every Director.
                   </li>
                   <li>
+                    <strong>Assistant</strong>: whether it runs, its permission mode and model,
+                    Claude in Chrome, Limited or Full, your quick actions, and the Assistant log.
+                  </li>
+                  <li>
+                    <strong>Phone (unstable)</strong>: phone access, Tailscale, and paired phones.
+                  </li>
+                  <li>
                     <strong>Claude Code</strong>: whether it is signed in, and{' '}
                     <strong>Sign in to Claude Code</strong>, which runs its own sign-in in a tile.
                     The line at the foot of the flight list says how long the sign-in is good for.
@@ -441,8 +469,10 @@ export function HelpDialog({ onClose, topic }: { onClose: () => void; topic?: He
                     <strong>Updates</strong>: the version, and updates from GitHub Releases.
                   </li>
                   <li>
-                    <strong>Logs</strong>: the logs folder, <strong>Copy diagnostics</strong> (a
-                    report for a bug, with paths, names, and tokens removed), and the support page.
+                    <strong>Logs</strong>: <strong>Detailed logging</strong> (off unless you turn it
+                    on: a step-by-step record of what the app does, for finding a bug, kept on this
+                    PC), the logs folder, <strong>Copy diagnostics</strong> (a report for a bug,
+                    with paths, names, and tokens removed), and the support page.
                   </li>
                   <li>
                     <strong>About</strong>: the licence, third-party notices, the changelog,

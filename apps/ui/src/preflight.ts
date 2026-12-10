@@ -10,7 +10,7 @@ const NOTES: Record<ToolName, string> = {
   claude: 'Claude Code (claude) was not found on PATH. Flights cannot start without it.',
   git: 'Git was not found on PATH. The Git view, launches in worktrees, and missions need it. Git for Windows brings it.',
   curl: 'curl was not found. Claude uses it to report that a session started, so without it a flight shows starting until its first prompt, and a first prompt from a launch is not typed for you: use Send first prompt on the flight. Git for Windows brings it.',
-  gh: 'Optional: the GitHub CLI (gh) was not found on PATH. Only pull request info in the Git view needs it.',
+  gh: "Optional: the GitHub CLI (gh) was not found on PATH. Pull request info in the Git view, the Issue picker in Launch, your repositories in Clone a repo, and the Assistant's issue tools need it.",
 };
 
 /** What to say for each missing program, in the order the daemon lists them. */

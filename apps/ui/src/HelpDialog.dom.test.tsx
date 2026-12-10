@@ -35,6 +35,26 @@ describe('HelpDialog', () => {
     expect(document.activeElement).toBe(tab('files-git'));
   });
 
+  it("names every Settings page in Settings' own order", () => {
+    render(<HelpDialog onClose={() => undefined} topic="settings" />);
+    const pages = [...find('#help-settings').querySelectorAll('li > strong:first-child')].map(
+      (el) => el.textContent,
+    );
+    expect(pages).toEqual([
+      'Notifications',
+      'Font size',
+      'Hotkeys',
+      'Worktrees',
+      'Missions',
+      'Assistant',
+      'Phone (unstable)',
+      'Claude Code',
+      'Updates',
+      'Logs',
+      'About',
+    ]);
+  });
+
   it('opens the support page on GitHub, the only site Electron main opens', () => {
     render(<HelpDialog onClose={() => undefined} topic="support" />);
     const link = [...find('#help-support').querySelectorAll('button')].at(-1) as HTMLElement;
