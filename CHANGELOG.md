@@ -2,6 +2,16 @@
 
 What changed in each FlightDirector release, newest first. Versions match the installer and the version under **Settings**, and each has a git tag (`v0.1.6` and so on). The design behind all of it is in [`docs/SPEC.md`](docs/SPEC.md).
 
+## Unreleased
+
+### Fixed
+
+- **Settings, layouts, and window positions saved with a byte order mark are read again.** A file saved by Notepad or PowerShell with a UTF-8 byte order mark was set aside and reset to the defaults, and the windows reopened in their default places (#387, #408, thanks to @Dani-Google).
+
+### Tests
+
+- The clone's environment (only https and ssh, no prompts, no repo hooks) and the clone routes are now covered by tests, including a real git refusing a file:// URL (#342, #407, thanks to @Beehtrix).
+
 ## 1.14.0 (2026-12-10)
 
 ### Added
