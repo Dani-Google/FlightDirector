@@ -41,10 +41,11 @@ pnpm coverage        # vitest with v8 coverage: a summary, and an HTML report in
 pnpm lint            # biome check
 pnpm format          # biome check --write
 pnpm typecheck       # tsc --noEmit in every workspace
+pnpm privacy         # the privacy check alone (scripts/privacy-check.mjs); part of verify
 pnpm verify          # lint + privacy check + typecheck + test + build, run before every commit
 pnpm build           # compile every workspace
 pnpm package         # release\dist\FlightDirector Setup <version>.exe + update.json (NSIS), with LICENSE.md and THIRD-PARTY-NOTICES.txt (scripts/notices.mjs; stops on a dependency licence it does not allow); slow, not part of verify
-pnpm update-app      # on main with a clean tree only: verify, bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z; the push starts the Release workflow
+pnpm update-app      # on main with a clean tree only: verify, then pnpm audit (scripts/audit-gate.mjs; stops on an advisory not accepted in scripts/audit-check.mjs, or when audit gives no report, as offline), bump patch version (or pnpm update-app 1.0.0), commit chore(release), tag vX.Y.Z; the push starts the Release workflow
 pnpm publish-release # run by the Release workflow (by hand only if it cannot): create the vX.Y.Z GitHub release from its CHANGELOG.md section, with the installer and update.json attached; installed apps update from it
 pnpm icons           # redraw apps/desktop/assets (app, installer, and tray icons); commit the results
 pnpm brand           # redraw docs/brand (mark, lockup, banner, social card) with Electron; Windows only
@@ -55,7 +56,8 @@ pnpm demo:shots      # retake the README screenshots in docs/images from a fresh
 pnpm demo:media      # retake the GIFs and trailer in docs/images (one recorded tour cut with ffmpeg); look at each before committing
 pnpm demo:load       # after pnpm build: how many flights at once (pnpm demo:load 10 50 100): time to working and done, memory, page long tasks; stand-in claude, so not real sessions' memory
 gitleaks git --log-opts=--all  # optional secret scan of all history (and gitleaks dir . for the tree), from the repo root; .gitleaks.toml allowlists only the test fixtures; expect no findings
-pnpm e2e             # smoke test of the built app with the stand-in claude: two flights reach done, one through needs-you; Windows only, not part of verify
+pnpm e2e             # smoke test of the built app with the stand-in claude: two flights reach done, one through needs-you; Windows only, not part of verify; CI runs it through e2e.yml
+pnpm logs            # read the detailed trace (logs\trace-*.jsonl) as a timeline: --flight <id>, --c <part>, --since 10m, --level, --run all; only reads
 ```
 
 - The repo must live on NTFS (or ReFS). pnpm workspaces need symlinks and junctions, which exFAT does not support.
@@ -63,7 +65,7 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 - Biome does not touch Markdown. Keep doc tables hand-formatted.
 - `pnpm verify` and tests must never need a real `claude` or `gh`. Inject a fake PTY instead (see `packages/daemon/src/flights.test.ts`). The git service tests do run real `git` against a temporary repo (`packages/daemon/src/git.test.ts`), and set `GIT_CEILING_DIRECTORIES` where a folder must be outside any repo, since a temp folder can sit inside one.
 - Run tests from the repo root (`pnpm test`). Running vitest inside a package directory resolves `@fd/shared` to its stale `dist` instead of its source.
-- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `missions.json`, `missions\` (one `.jsonl` log per mission), `assistant.json` and `assistant\` (the Assistant's last session and the folder it runs in), `assistant-log.jsonl` (what the Assistant did), `devices.json` (phone access: on or off, its port, and paired phones by token hash), `window-state.json`, `hooks\`, and `logs\` (`daemon.log`). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
+- App data lives in `%APPDATA%\FlightDirector`: `layouts.json`, `flights.json`, `settings.json`, `launches.json`, `recent.json`, `worktree-repos.json`, `missions.json`, `missions\` (one `.jsonl` log per mission), `assistant.json` and `assistant\` (the Assistant's last session and the folder it runs in), `assistant-log.jsonl` (what the Assistant did), `devices.json` (phone access: on or off, its port, and paired phones by token hash), `window-state.json`, `hooks\`, and `logs\` (`daemon.log` and `daemon.old.log`, and `trace-<run>.jsonl` from detailed logging, the last five runs). The dev app, `FlightDirector.cmd`, and the installed app all share it, so a dev build exits (and says why) while the installed app runs, unless `FD_PROFILE` is set: `FD_PROFILE=dev` gives a dev build its own `%APPDATA%\FlightDirector-dev`.
 
 ## Git
 
@@ -77,7 +79,13 @@ pnpm e2e             # smoke test of the built app with the stand-in claude: two
 
 - `pnpm verify` runs lint, the privacy check (no real email address or home folder in a tracked file, `scripts/privacy-check.mjs`), typecheck, tests, and build in that order and fails on the first error.
 - A `pre-push` git hook runs `pnpm verify` so broken code never reaches origin. Install it with `pnpm hooks:install` (sets `core.hooksPath` to `.githooks`).
-- GitHub Actions runs the same `pnpm verify` on `windows-latest` for every push to `main` and every pull request (`.github/workflows/ci.yml`, read-only, actions pinned to commit SHAs). Keep any workflow to fixed steps with the least permissions it needs, and pin new actions by SHA.
+- GitHub Actions runs these workflows in `.github/workflows`, all read-only unless noted, with actions pinned to commit SHAs:
+  - `ci.yml`: the same `pnpm verify` on `windows-latest`, for every push to `main` and every pull request.
+  - `e2e.yml`: `pnpm build` then `pnpm e2e` on `windows-latest`, for every push to `main`, nightly, and by hand.
+  - `dependency-review.yml`: `node scripts/audit-gate.mjs` (the `pnpm audit` gate `pnpm update-app` runs) on every pull request; it fails on an advisory not accepted in `scripts/audit-check.mjs`.
+  - `pages.yml`: deploys the website (`site/`, with `docs/images` and `docs/brand`) when they change on `main`, or by hand; its deploy job can write Pages.
+  - `release.yml`: on a pushed `vX.Y.Z` tag, builds, attests, and publishes the release (see Git above); by hand, it builds and attests only.
+- Keep any workflow to fixed steps with the least permissions it needs, and pin new actions by SHA.
 
 ## Brand
 

@@ -4,7 +4,7 @@
 
 ## How you checked it
 
-- [ ] `pnpm verify` passes (lint, typecheck, tests, build)
+- [ ] `pnpm verify` passes (lint, privacy check, typecheck, tests, build)
 - [ ] Tests added or updated for the change, where it has logic to test
 - [ ] For a change you can see: before and after screenshots below, showing nothing private
 

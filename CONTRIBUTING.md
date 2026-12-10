@@ -12,9 +12,13 @@ Read [`docs/SPEC.md`](docs/SPEC.md) before any change that is more than a typo. 
 
 ## Set up
 
-You need Windows 10 or 11, Node 22.12 or later (an even release), pnpm (the version in `package.json`, through Corepack), and Git for Windows. The repo must live on NTFS or ReFS: pnpm workspaces need symlinks and junctions.
+You need Windows 10 or 11, Node 22.12 or later on an even release (22, 24, or 26 and up, as `engines` in `package.json` says; CI runs Node 24), pnpm (the version in `packageManager` in `package.json`, through Corepack), and Git for Windows. The repo must live on NTFS or ReFS: pnpm workspaces need symlinks and junctions.
+
+Node 22 and 24 ship Corepack; Node 25 and later do not, so install it first there:
 
 ```powershell
+npm install -g corepack   # Node 25 and later only
+corepack enable           # then pnpm is the version package.json names
 pnpm install
 pnpm hooks:install   # once per clone: a pre-push hook runs pnpm verify
 pnpm dev             # daemon, UI, and Electron; $env:FD_PROFILE='dev' keeps its data apart from the installed app
@@ -39,11 +43,11 @@ The full list is in [`CLAUDE.md`](CLAUDE.md) and the spec. The ones contributors
 - Biome formats and lints (`pnpm format`, `pnpm lint`). Vitest tests (`pnpm test`, from the repo root).
 - Keep it small: no speculative abstractions, no refactors the change does not need, and no new dependency without a reason in the pull request.
 - Prefer small pure functions in the daemon, with unit tests. Tests must never need a real `claude` or `gh`: inject a fake terminal, as `packages/daemon/src/flights.test.ts` does.
-- UI text and docs are plain and direct, with no emojis and no em dashes, and use the spec's words: flight, launch, board, Houston, mission, member.
+- UI text and docs are plain and direct, with no emojis and no em dashes, and use the spec's words: flight, launch, board, Houston, constellation, Flight Director, mission, member, Assistant.
 
 ## Dependencies
 
-Dependencies are updated by hand, on `main`. `pnpm update-app` checks before each release: it stops on a `pnpm audit` advisory that has not been checked, and lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached. Each one is accepted only on the dependency path it was checked on (`apps__ui>monaco-editor>` for DOMPurify, `.>electron-builder>` for glob): the same advisory on any other path stops the release again.
+Dependencies are updated by hand, on `main`. `pnpm update-app` checks before each release, and the Dependency review workflow on every pull request (both through `scripts/audit-gate.mjs`): it stops on a `pnpm audit` advisory that has not been checked, and lists `pnpm outdated -r` for the next round of updates (Electron security releases come every week or two). These advisories are checked and accepted, in `scripts/audit-check.mjs`, because the code they need is never reached. Each one is accepted only on the dependency path it was checked on (`apps__ui>monaco-editor>` for DOMPurify, `.>electron-builder>` for glob): the same advisory on any other path stops the release again.
 
 | Advisory            | Package                        | Why it is accepted                                    |
 | ------------------- | ------------------------------ | ----------------------------------------------------- |

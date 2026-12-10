@@ -63,6 +63,8 @@ body:
         In the app, open Settings, and under Logs click Copy diagnostics, then paste here.
         Paste this report, not the raw logs: daemon.log holds folder paths and repo names, and
         the report replaces paths, names, and tokens with placeholders. Read it before you post it.
+        For a bug that is hard to pin down, turn on Detailed logging under Logs first (leave Include
+        content off), reproduce it, then copy diagnostics: the report then has the recent trace.
       render: text
     validations:
       required: true

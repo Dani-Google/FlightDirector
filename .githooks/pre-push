@@ -1,4 +1,4 @@
 #!/bin/sh
-# Local CI: block the push unless lint, typecheck, tests, and build all pass.
+# Local CI: block the push unless pnpm verify (lint, the privacy check, typecheck, tests, and build) passes.
 # Install with: pnpm hooks:install
 exec pnpm verify

@@ -19,7 +19,8 @@ Do not post the details of a security problem in a public issue, a discussion, o
 
 The rules FlightDirector keeps are in the README's [Security model](README.md#security-model) and in [`docs/SPEC.md`](docs/SPEC.md). A way to break one of them is in scope, for example:
 
-- reaching the daemon without its per-run token, or from another machine;
+- reaching the daemon without its per-run token, or from another machine other than a paired phone;
+- phone access (Settings, Phone, off by default; reached only through Tailscale Serve): pairing a phone without the one-time code and your Allow at the PC, using a phone's token with another tailnet login, getting in through Funnel or without Tailscale's login header, or a paired phone reaching a route outside its fixed list (saving settings, the Assistant's level, cloning, pairing phones, and so on);
 - getting the daemon to run a command, write a file, or move a git ref it should not;
 - a flight or a mission agent approving its own permission, or starting flights outside an approved plan;
 - the Assistant doing in Limited what only Full allows, answering one of its own permission cards or one of its "Assistant asks" cards, or changing its own level, its own on/off switch, or the hotkeys (in any level);
