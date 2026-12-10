@@ -38,7 +38,7 @@ describe('readWindowState', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'fd window '));
     const file = path.join(dir, 'window-state.json');
     const bounds = { x: 10, y: 20, width: 1200, height: 800 };
-    writeFileSync(file, '\uFEFF' + JSON.stringify({ board: { bounds, maximized: true } }));
+    writeFileSync(file, `\uFEFF${JSON.stringify({ board: { bounds, maximized: true } })}`);
     expect(readWindowState(file)).toEqual({ board: { bounds, maximized: true } });
     rmSync(dir, { recursive: true, force: true });
   });
