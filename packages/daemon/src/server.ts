@@ -28,6 +28,7 @@ import { MISSION_PATHS, MISSION_ROUTES } from './routes/missions.js';
 import { PHONE_PATHS, PHONE_ROUTES } from './routes/phone.js';
 import type { Call, DaemonServices, FixedRoute, Route, Services } from './routes/types.js';
 import { SignInWatch, wireSignIn } from './sign-in.js';
+import { trace } from './trace.js';
 import { WindowBridge } from './window-bridge.js';
 import { attachWebSocket } from './ws-server.js';
 
@@ -115,7 +116,10 @@ function repeatFor(services: Omit<Services, 'report' | 'repeat'>): RepeatService
     asksWaiting: () => services.asks.cards().length,
     settings: services.settings,
     journal: services.changes,
-    log: (entry) => services.assistantLog.add(entry),
+    log: (entry) => {
+      trace.info('repeat', entry.text, {}, entry.outcome ? { outcome: entry.outcome } : undefined);
+      return services.assistantLog.add(entry);
+    },
   });
 }
 
@@ -242,6 +246,12 @@ async function handleHttp(
   const presented = requestToken(req.headers, undefined);
   const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
   const call: Call = { req, res, services, searchParams };
+  traceRequest(
+    req,
+    res,
+    pathname,
+    presented === null ? 'none' : tokensMatch(token, presented) ? 'app' : 'other',
+  );
   // The two routes a flight's own hook token opens come first; the rest need the app's token.
   const hookMatch = /^\/hooks\/([^/]+)$/.exec(pathname);
   if (hookMatch && req.method === 'POST') {
@@ -273,6 +283,26 @@ export async function routeApi(call: Call, pathname: string): Promise<void> {
     }
   }
   await handleFixedRoute(call, pathname);
+}
+
+let requests = 0;
+/**
+ * One request in the trace (debug): its method, path, which token opened it (never the token),
+ * and its status and time once answered. Ids in the path are kept; query values are not.
+ */
+export function traceRequest(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  pathname: string,
+  auth: string,
+): void {
+  if (!trace.on('debug')) return;
+  const reqId = `r${++requests}`;
+  const started = Date.now();
+  trace.debug('http', 'request', { reqId }, { method: req.method, path: pathname, auth });
+  res.once('finish', () =>
+    trace.debug('http', 'answer', { reqId }, { status: res.statusCode, ms: Date.now() - started }),
+  );
 }
 
 /** Answer a request that failed in a handler: a refusal with its own status, or a 500. */

@@ -3,6 +3,7 @@
 // so bindings work on any keyboard layout. The same string is an Electron accelerator, which is
 // how the global ones are registered.
 import { z } from 'zod';
+import { LoggingSettings } from './trace.js';
 
 /**
  * The permission modes a flight or a mission may start with: those the dialogs offer. The modes
@@ -155,6 +156,8 @@ export const Settings = z.object({
   worktreeRoot: z.string().max(1024).regex(ABSOLUTE_PATH, 'must be an absolute path').optional(),
   /** Opt-in: a toast when a flight finishes while the board is not in front. */
   toastOnDone: z.boolean().optional(),
+  /** Detailed logging (docs/SPEC.md, Detailed logging): off unless set. */
+  logging: LoggingSettings.optional(),
   terminalFontSize: z
     .number()
     .int()

@@ -1,0 +1,222 @@
+// Detailed logging (docs/SPEC.md, Detailed logging, #406): the daemon's trace of what the app does,
+// one JSON line per event, in logs\trace-<run start>.jsonl. Off unless the user turns it on in
+// Settings, Logs; while off an event costs one comparison and its payload is never built. No
+// token, and no typed text, prompt, or terminal output unless the user also turns on Include
+// content (redactTraceData). Electron main and the windows send their events here (accept), so
+// one file holds them all, in the order they arrived. It never throws: a full disk must not
+// break the app.
+import { appendFile, readdir, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
+import {
+  type LoggingSettings,
+  redactTraceData,
+  type TraceAt,
+  type TraceLevel,
+  traceLevelOn,
+  type WindowTraceEvent,
+} from '@fd/shared';
+
+/** One line of the trace. `at` is when a window's event happened, when it is not when it was written. */
+export interface TraceLine {
+  t: number;
+  seq: number;
+  lvl: TraceAt;
+  proc: string;
+  c: string;
+  e: string;
+  id?: Record<string, string>;
+  d?: unknown;
+  at?: number;
+}
+
+type Data = Record<string, unknown> | (() => Record<string, unknown>);
+
+/** A trace file grows to this, then the run goes on in the next one. */
+export const TRACE_FILE_BYTES = 20 * 1024 * 1024;
+/** How many runs' traces are kept: this one and the ones before it. */
+export const TRACE_RUNS = 5;
+/** How many events are kept in memory for the diagnostics report. */
+const RECENT = 3000;
+const FLUSH_MS = 250;
+
+export interface TracerOptions {
+  /** The logs folder, or null to keep the trace in memory only (tests, no data folder). */
+  dir: string | null;
+  now?: () => number;
+  maxBytes?: number;
+  keepRuns?: number;
+  /** Replaces fs.appendFile in tests. */
+  append?: (file: string, text: string) => Promise<void>;
+}
+
+/** A run's start as a file name part: 2026-12-10T09-00-00. */
+const runName = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace(/:/g, '-');
+const TRACE_FILE = /^trace-(\d{4}-\d\d-\d\dT\d\d-\d\d-\d\d)(?:\.\d+)?\.jsonl$/;
+
+export class Tracer {
+  readonly #now: () => number;
+  readonly #maxBytes: number;
+  readonly #keepRuns: number;
+  readonly #append: (file: string, text: string) => Promise<void>;
+  #dir: string | null;
+  #run: string;
+  #part = 0;
+  #size = 0;
+  #level: TraceLevel = 'off';
+  #content = false;
+  #seq = 0;
+  #queue: string[] = [];
+  #timer: ReturnType<typeof setTimeout> | null = null;
+  #writing: Promise<void> = Promise.resolve();
+  #recent: TraceLine[] = [];
+  #pruned = false;
+
+  constructor({
+    dir,
+    now = Date.now,
+    maxBytes = TRACE_FILE_BYTES,
+    keepRuns = TRACE_RUNS,
+    append = (file, text) => appendFile(file, text, 'utf8'),
+  }: TracerOptions) {
+    this.#dir = dir;
+    this.#now = now;
+    this.#maxBytes = maxBytes;
+    this.#keepRuns = keepRuns;
+    this.#append = append;
+    this.#run = runName(now());
+  }
+
+  /** Where the trace goes: the app's logs folder, once main.ts knows it. */
+  configure(dir: string | null): void {
+    this.#dir = dir;
+    this.#pruned = false;
+  }
+
+  /** The user's setting: the level, and whether content may be written whole. */
+  setLevel(settings: LoggingSettings | undefined): void {
+    this.#level = settings?.level ?? 'off';
+    this.#content = settings?.content === true;
+  }
+
+  level(): TraceLevel {
+    return this.#level;
+  }
+
+  on(at: TraceAt): boolean {
+    return traceLevelOn(this.#level, at);
+  }
+
+  /** The file being written now, or null while nothing has been. */
+  file(): string | null {
+    if (!this.#dir || this.#seq === 0) return null;
+    return path.join(this.#dir, `trace-${this.#run}${this.#part ? `.${this.#part}` : ''}.jsonl`);
+  }
+
+  info(c: string, e: string, id: Record<string, string> = {}, d?: Data): void {
+    this.emit('info', 'daemon', c, e, id, d);
+  }
+
+  debug(c: string, e: string, id: Record<string, string> = {}, d?: Data): void {
+    this.emit('debug', 'daemon', c, e, id, d);
+  }
+
+  trace(c: string, e: string, id: Record<string, string> = {}, d?: Data): void {
+    this.emit('trace', 'daemon', c, e, id, d);
+  }
+
+  emit(
+    at: TraceAt,
+    proc: string,
+    c: string,
+    e: string,
+    id: Record<string, string>,
+    d?: Data,
+    when?: number,
+  ): void {
+    if (!this.on(at)) return;
+    try {
+      const data = typeof d === 'function' ? d() : d;
+      const line: TraceLine = {
+        t: this.#now(),
+        seq: ++this.#seq,
+        lvl: at,
+        proc,
+        c,
+        e,
+        ...(Object.keys(id).length ? { id } : {}),
+        ...(data !== undefined ? { d: redactTraceData(data, this.#content) } : {}),
+        ...(when !== undefined ? { at: when } : {}),
+      };
+      this.#recent.push(line);
+      if (this.#recent.length > RECENT) this.#recent.splice(0, this.#recent.length - RECENT);
+      if (!this.#dir) return;
+      this.#queue.push(`${JSON.stringify(line)}\n`);
+      this.#timer ??= setTimeout(() => void this.flush(), FLUSH_MS);
+      this.#timer.unref?.();
+    } catch {
+      // A payload that cannot be built or written is not worth an error of its own.
+    }
+  }
+
+  /** Events from Electron main and the windows, written at debug and above. */
+  accept(events: readonly WindowTraceEvent[]): void {
+    if (!this.on('debug')) return;
+    for (const ev of events) {
+      this.emit('debug', ev.proc, ev.c, ev.e, ev.id ?? {}, ev.d, ev.t);
+    }
+  }
+
+  /** The events of the last `ms`, for the diagnostics report. */
+  recent(ms: number): TraceLine[] {
+    const since = this.#now() - ms;
+    return this.#recent.filter((l) => l.t >= since);
+  }
+
+  /** Write what is queued; resolves once it is on disk (or could not be). */
+  flush(): Promise<void> {
+    if (this.#timer) clearTimeout(this.#timer);
+    this.#timer = null;
+    const text = this.#queue.join('');
+    this.#queue = [];
+    this.#writing = this.#writing.then(async () => {
+      if (!text || !this.#dir) return;
+      try {
+        if (!this.#pruned) {
+          this.#pruned = true;
+          await this.#prune();
+        }
+        await this.#append(this.file() as string, text);
+        this.#size += Buffer.byteLength(text);
+        if (this.#size > this.#maxBytes) {
+          this.#part += 1;
+          this.#size = 0;
+        }
+      } catch {
+        // Logging never breaks the app.
+      }
+    });
+    return this.#writing;
+  }
+
+  /** Delete the traces of all but the newest runs before this one. Never any other file. */
+  async #prune(): Promise<void> {
+    const dir = this.#dir;
+    if (!dir) return;
+    const files = await readdir(dir).catch(() => [] as string[]);
+    const runs = [...new Set(files.flatMap((f) => TRACE_FILE.exec(f)?.[1] ?? []))]
+      .filter((r) => r !== this.#run)
+      .sort()
+      .reverse();
+    const gone = new Set(runs.slice(Math.max(0, this.#keepRuns - 1)));
+    for (const f of files) {
+      const run = TRACE_FILE.exec(f)?.[1];
+      if (run && gone.has(run)) {
+        const file = path.join(dir, f);
+        if ((await stat(file).catch(() => null))?.isFile()) await rm(file, { force: true });
+      }
+    }
+  }
+}
+
+/** The daemon's trace. Off until main.ts sets the level from the settings. */
+export const trace = new Tracer({ dir: null });

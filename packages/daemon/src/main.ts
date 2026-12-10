@@ -33,6 +33,7 @@ import { createDaemonServer } from './server.js';
 import { shutdownDaemon, wireStop } from './shutdown.js';
 import { readAuthStatus, SignInWatch } from './sign-in.js';
 import { surviveStrayErrors } from './stray-errors.js';
+import { trace } from './trace.js';
 import { WindowBridge } from './window-bridge.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
@@ -92,6 +93,13 @@ const conflictWatch = new ConflictWatch({
 });
 wireConflictWatch(registry, conflictWatch);
 const settings = new SettingsStore(dataDir ? path.join(dataDir, 'settings.json') : null);
+// Detailed logging (docs/SPEC.md, Detailed logging): in logs\, at the level the user set.
+trace.configure(dataDir ? path.join(dataDir, 'logs') : null);
+trace.setLevel((await settings.get().catch(() => ({}) as { logging?: undefined })).logging);
+trace.info('daemon', 'started', {}, () => ({
+  version: process.env.FD_APP_VERSION ?? null,
+  pid: process.pid,
+}));
 const launches = new LaunchStore(dataDir ? path.join(dataDir, 'launches.json') : null);
 const worktreeRepos = new WorktreeRepoStore(
   dataDir ? path.join(dataDir, 'worktree-repos.json') : null,

@@ -12,7 +12,8 @@ import { readJson, sendJson } from './http-body.js';
 import type { PhoneService } from './phone.js';
 import { listenLocal } from './port.js';
 import type { Call, Services } from './routes/types.js';
-import { answerFailure, routeApi } from './server.js';
+import { answerFailure, routeApi, traceRequest } from './server.js';
+import { trace } from './trace.js';
 import { attachWebSocket } from './ws-server.js';
 
 /**
@@ -142,11 +143,12 @@ async function handle(
   for (const [name, value] of Object.entries(HEADERS)) res.setHeader(name, value);
   // Tailscale Serve names who is asking; Funnel (the public internet) and anything else do not.
   const login = loginOf(req);
+  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
+  traceRequest(req, res, pathname, 'phone');
   if (!phone.enabled() || !login) {
     sendJson(res, 403, { error: 'Phone access works over your own tailnet only.' });
     return;
   }
-  const { pathname, searchParams } = new URL(req.url ?? '/', 'http://127.0.0.1');
   if (req.method === 'GET' || req.method === 'HEAD') {
     if (pathname === '/' || pathname === '/index.html') {
       // Read each time, so the page always names the asset files that are there now (a build or
@@ -198,15 +200,23 @@ async function handle(
   }
   const device = phone.authenticate(requestToken(req.headers, undefined), login);
   if (!device) {
+    trace.info('phone', 'refused', {}, { why: 'not paired', login, path: pathname });
     sendJson(res, 401, { error: 'This phone is not paired.' });
     return;
   }
   if (!phone.mayRequest(device.id)) {
+    trace.info('phone', 'too many requests', { deviceId: device.id });
     res.setHeader('Retry-After', '1');
     sendJson(res, 429, { error: 'Too many requests. Wait a moment.' });
     return;
   }
   if (!phoneMay(req.method, pathname)) {
+    trace.info(
+      'phone',
+      'refused',
+      { deviceId: device.id },
+      { why: 'not allowed', method: req.method, path: pathname },
+    );
     sendJson(res, 403, { error: 'That is done at the PC, not from a phone.' });
     return;
   }

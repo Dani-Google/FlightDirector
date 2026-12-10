@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import http from 'node:http';
 import net from 'node:net';
@@ -35,6 +35,7 @@ import { RecentStore } from './recent.js';
 import { ResumeLog, resumableRecords } from './resume.js';
 import { createDaemonServer, FIXED_ROUTE_METHODS } from './server.js';
 import { SignInWatch } from './sign-in.js';
+import { trace } from './trace.js';
 import { WorktreeRepoStore, WorktreeService } from './worktrees.js';
 
 const TOKEN = 't'.repeat(64);
@@ -2807,5 +2808,77 @@ describe('HTTP limits', () => {
     expect(res.status).toBe(204);
     expect(res.headers.get('access-control-allow-origin')).toBe('*');
     expect(res.headers.get('access-control-allow-headers')).toContain('Authorization');
+  });
+});
+
+describe('detailed logging (#406)', () => {
+  afterEach(async () => {
+    trace.setLevel(undefined);
+    trace.configure(null);
+  });
+
+  it('traces a session at its most detailed, with no token and nothing typed in the file', async () => {
+    const logs = path.join(dataDir, 'logs');
+    mkdirSync(logs, { recursive: true });
+    trace.configure(logs);
+    // The user turns it on: a settings save sets the level.
+    expect((await call('PUT', '/settings', { logging: { level: 'trace' } })).status).toBe(200);
+    const flight = registry.create(previous.cwd, { name: 'api' });
+    const hookToken = hookTokens.get(flight.id) as string;
+    await call(
+      'POST',
+      `/hooks/${flight.id}`,
+      { hook_event_name: 'UserPromptSubmit', session_id: SESSION, prompt: 'SECRET-PROMPT-TEXT' },
+      hookToken,
+    );
+    const socket = await openSocket();
+    socket.send({ type: 'input', flightId: flight.id, data: 'SECRET-TYPED-TEXT' });
+    await call('POST', '/prompt', { flightIds: [flight.id], prompt: 'SECRET-PROMPT-TWO' });
+    // A window's own events arrive in a batch, with the app's token only.
+    const batch = { events: [{ t: 1, proc: 'renderer', c: 'board', e: 'preset', d: { n: 4 } }] };
+    expect((await call('POST', '/trace', batch)).status).toBe(200);
+    expect((await call('POST', '/trace', batch, hookToken)).status).toBe(401);
+    await vi.waitFor(async () => {
+      await trace.flush();
+      const text = readFileSync(trace.file() as string, 'utf8');
+      expect(text).toContain('"e":"preset"');
+      expect(text).toContain('"c":"http"');
+      expect(text).toContain('"c":"hooks"');
+    });
+    socket.ws.close();
+    await trace.flush();
+    const text = readFileSync(trace.file() as string, 'utf8');
+    for (const secret of [
+      TOKEN,
+      hookToken,
+      'SECRET-PROMPT-TEXT',
+      'SECRET-TYPED-TEXT',
+      'SECRET-PROMPT-TWO',
+    ]) {
+      expect([secret.slice(0, 12), text.includes(secret)]).toEqual([secret.slice(0, 12), false]);
+    }
+  });
+
+  it("is the user's to turn on: the Assistant cannot change the level", async () => {
+    const assistant = await (await call('POST', '/assistant/start')).json();
+    const own = hookTokens.get(assistant.id) as string;
+    // Even in Full, where set_settings works.
+    expect((await call('POST', '/assistant/level', { level: 'full' })).status).toBe(200);
+    const res = await call(
+      'POST',
+      `/mcp/${assistant.id}`,
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'set_settings', arguments: { settings: { logging: { level: 'trace' } } } },
+      },
+      own,
+    );
+    const out = (await res.json()).result;
+    expect(out.isError).toBe(true);
+    expect(out.content[0].text).toMatch(/logging/);
+    expect(trace.level()).toBe('off');
+    await call('POST', '/assistant/level', { level: 'limited' });
   });
 });

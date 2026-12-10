@@ -10,9 +10,11 @@ import {
   type Preflight,
   RepeatConfirmRequest,
   Settings,
+  TraceBatch,
 } from '@fd/shared';
 import { FlightError } from '../flights.js';
 import { readJson, sendJson } from '../http-body.js';
+import { trace } from '../trace.js';
 import { type Call, type FixedRoute, post, type Route, type Services } from './types.js';
 
 /**
@@ -50,6 +52,8 @@ export async function saveSettings(
   const { assistant: _old, ...rest } = body;
   const next: Settings = Object.keys(section).length ? { ...rest, assistant: section } : rest;
   await services.settings.put(next);
+  // Detailed logging follows the user's setting at once (docs/SPEC.md, Detailed logging).
+  trace.setLevel(next.logging);
   services.registry.announce({ type: 'settings', settings: next });
   // The Assistant follows its switch: off stops it, on starts it.
   void services.assistant
@@ -95,6 +99,16 @@ export const APP_PATHS: Record<string, FixedRoute> = {
   },
   // The repeating quick action (docs/SPEC.md, Assistant, Autopilot): the user's alone, with the
   // app's token like every route here; no tool of the Assistant's reaches it.
+  // Electron main's and the windows' trace events (trace.ts), with the app's token only: never on
+  // the phone listener's list, and no flight's token opens it.
+  '/trace': {
+    POST: async ({ req, res }) => {
+      const body = await readJson(req, res, TraceBatch);
+      if (!body) return;
+      trace.accept(body.events);
+      sendJson(res, 200, {});
+    },
+  },
   '/assistant/repeat': {
     GET: ({ res, services }) => sendJson(res, 200, services.repeat.state()),
     POST: async ({ req, res, services }) => {

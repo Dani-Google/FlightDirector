@@ -15,6 +15,7 @@ import {
 } from '@fd/shared';
 import { z } from 'zod';
 import { EDIT_TOOLS, insideRoot, readings } from './touched.js';
+import { trace } from './trace.js';
 
 /** How long a request is held: just under Claude Code's 600 second hook timeout. */
 export const HOLD_MS = PERMISSION_HOLD_MS;
@@ -489,6 +490,7 @@ export class PermissionDesk {
     const { tool, summary, description } = permissionSummary(payload);
     const root = flightRoot(flight);
     if (missionId !== null && rules.some((r) => matchesRule(r, tool, input, root))) {
+      trace.info('cards', 'allowed by a rule', { flightId: flight.id, missionId }, { tool });
       return { id: null, auto: true, answer: Promise.resolve(allowAnswer()) };
     }
     const id = randomUUID();
@@ -508,6 +510,16 @@ export class PermissionDesk {
       const timer = setTimeout(() => this.#settle(id, {}), this.#holdMs);
       this.#pending.set(id, { card, missionId, input, rule, resolve, timer });
     });
+    trace.info(
+      'cards',
+      'raised',
+      { cardId: id, flightId: flight.id, ...(missionId ? { missionId } : {}) },
+      () => ({
+        tool,
+        summary,
+        like: rule ? ruleText(rule) : null,
+      }),
+    );
     this.#changed();
     return { id, auto: false, answer };
   }
@@ -524,6 +536,10 @@ export class PermissionDesk {
     const p = this.#pending.get(id);
     if (!p) return null;
     const rule = a.decision === 'allow-mission' ? p.rule : null;
+    trace.info('cards', 'answered', { cardId: id, flightId: p.card.flightId }, () => ({
+      decision: a.decision,
+      waitedMs: this.#now() - p.card.askedAt,
+    }));
     this.#settle(
       id,
       a.decision === 'deny'

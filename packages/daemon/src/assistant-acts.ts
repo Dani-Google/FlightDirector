@@ -665,7 +665,7 @@ export interface AssistantActServices {
 }
 
 /** The settings no tool changes: the Assistant's own section and the hotkeys. */
-export const PROTECTED_SETTINGS: readonly string[] = ['assistant', 'hotkeys'];
+export const PROTECTED_SETTINGS: readonly string[] = ['assistant', 'hotkeys', 'logging'];
 
 const error = (text: string): ToolResult => ({ text, isError: true });
 const ok = (value: unknown): ToolResult => ({
@@ -1228,7 +1228,7 @@ export async function callAssistantAct(
         if (!next.success) return error(badArguments(tool, next.error));
         // Whatever was sent, those two are written back exactly as they were.
         const saved = { ...next.data };
-        for (const key of ['assistant', 'hotkeys'] as const) {
+        for (const key of ['assistant', 'hotkeys', 'logging'] as const) {
           if (current[key] === undefined) delete saved[key];
           else Object.assign(saved, { [key]: current[key] });
         }

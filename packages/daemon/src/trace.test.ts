@@ -1,0 +1,130 @@
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { Tracer } from './trace.js';
+
+let dir: string;
+let now: number;
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), 'fd trace '));
+  now = Date.UTC(2026, 11, 10, 9, 0, 0);
+});
+afterEach(async () => {
+  await rm(dir, { recursive: true, force: true });
+});
+
+const lines = async (file: string) =>
+  (await readFile(file, 'utf8'))
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
+
+describe('the trace', () => {
+  it('writes nothing while off, and never builds what it would have written', async () => {
+    const t = new Tracer({ dir, now: () => now });
+    let built = 0;
+    t.info('flights', 'status', { flightId: 'a' }, () => {
+      built++;
+      return { to: 'done' };
+    });
+    await t.flush();
+    expect(built).toBe(0);
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  it('writes one JSON line per event at or above its level, in order, with a sequence', async () => {
+    const t = new Tracer({ dir, now: () => now });
+    t.setLevel({ level: 'debug' });
+    t.info('flights', 'status', { flightId: 'a' }, { from: 'working', to: 'done' });
+    t.debug('ws', 'message', { connId: 'c1' }, () => ({ type: 'attach' }));
+    t.trace('ws', 'frame', {}, { size: 10 });
+    await t.flush();
+    const file = t.file() as string;
+    expect(path.basename(file)).toBe('trace-2026-12-10T09-00-00.jsonl');
+    const read = await lines(file);
+    expect(read.map((l) => [l.seq, l.lvl, l.proc, l.c, l.e])).toEqual([
+      [1, 'info', 'daemon', 'flights', 'status'],
+      [2, 'debug', 'daemon', 'ws', 'message'],
+    ]);
+    expect(read[0]).toMatchObject({
+      t: now,
+      id: { flightId: 'a' },
+      d: { from: 'working', to: 'done' },
+    });
+  });
+
+  it('never writes a token or what was typed, unless content is on for what was typed', async () => {
+    const t = new Tracer({ dir, now: () => now });
+    t.setLevel({ level: 'trace' });
+    t.trace('ws', 'input', { flightId: 'a' }, { data: 'my password is hunter2', token: 'abc' });
+    t.setLevel({ level: 'trace', content: true });
+    t.trace('ws', 'input', { flightId: 'a' }, { data: 'visible now', token: 'abc' });
+    await t.flush();
+    const text = await readFile(t.file() as string, 'utf8');
+    expect(text).not.toContain('hunter2');
+    expect(text).not.toContain('"abc"');
+    expect(text).toContain('[22 chars]');
+    expect(text).toContain('visible now');
+  });
+
+  it("writes the windows' and Electron main's events, at debug and above", async () => {
+    const t = new Tracer({ dir, now: () => now });
+    const event = { t: 5, proc: 'renderer' as const, c: 'board', e: 'preset', d: { n: 4 } };
+    t.setLevel({ level: 'info' });
+    t.accept([event]);
+    t.setLevel({ level: 'debug' });
+    t.accept([event, { ...event, proc: 'main' as const, c: 'ipc', e: 'fd:quit' }]);
+    await t.flush();
+    const read = await lines(t.file() as string);
+    expect(read.map((l) => [l.proc, l.c, l.e, l.at])).toEqual([
+      ['renderer', 'board', 'preset', 5],
+      ['main', 'ipc', 'fd:quit', 5],
+    ]);
+  });
+
+  it('starts a new file past its size, and keeps only the last runs', async () => {
+    for (const run of ['2026-12-01T00-00-00', '2026-12-02T00-00-00', '2026-12-03T00-00-00']) {
+      await writeFile(path.join(dir, `trace-${run}.jsonl`), '{}\n');
+      await writeFile(path.join(dir, `trace-${run}.1.jsonl`), '{}\n');
+    }
+    await writeFile(path.join(dir, 'daemon.log'), 'not mine');
+    const t = new Tracer({ dir, now: () => now, maxBytes: 200, keepRuns: 2 });
+    t.setLevel({ level: 'info' });
+    for (let i = 0; i < 10; i++) {
+      t.info('x', 'y', {}, { i, pad: 'z'.repeat(40) });
+      await t.flush();
+    }
+    const files = (await readdir(dir)).sort();
+    // This run, and the newest one before it; never a file that is not a trace.
+    expect(files.filter((f) => f.startsWith('trace-2026-12-0'))).toEqual([
+      'trace-2026-12-03T00-00-00.1.jsonl',
+      'trace-2026-12-03T00-00-00.jsonl',
+    ]);
+    expect(files).toContain('daemon.log');
+    const mine = files.filter((f) => f.startsWith('trace-2026-12-10'));
+    expect(mine.length).toBeGreaterThan(1);
+  });
+
+  it('keeps the recent events in memory for diagnostics', async () => {
+    const t = new Tracer({ dir: null, now: () => now });
+    t.setLevel({ level: 'info' });
+    t.info('a', 'old', {}, {});
+    now += 20 * 60_000;
+    t.info('a', 'new', {}, {});
+    expect(t.recent(10 * 60_000).map((l) => l.e)).toEqual(['new']);
+  });
+
+  it('never throws, even when it cannot write', async () => {
+    const t = new Tracer({
+      dir,
+      now: () => now,
+      append: async () => {
+        throw new Error('ENOSPC');
+      },
+    });
+    t.setLevel({ level: 'info' });
+    t.info('a', 'b', {}, {});
+    await expect(t.flush()).resolves.toBeUndefined();
+  });
+});

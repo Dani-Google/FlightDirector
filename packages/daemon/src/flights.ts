@@ -38,6 +38,7 @@ import {
   withoutCall,
 } from './status.js';
 import { addTouched, touchedFile } from './touched.js';
+import { trace } from './trace.js';
 
 const { Terminal } = headless;
 const { SerializeAddon } = serializeAddon;
@@ -352,6 +353,7 @@ export class FlightRegistry {
     const serializer = new SerializeAddon();
     term.loadAddon(serializer);
 
+    const startedAt = this.#now();
     // The issue it works on: the one it was started on, or the one its branch names.
     const issue = options.issue ?? issueFromBranch(options.worktree?.branch);
     const flight: Flight = {
@@ -399,6 +401,15 @@ export class FlightRegistry {
       wanted: new Map(),
     };
     this.#flights.set(id, flight);
+    trace.info('flights', 'started', { flightId: id }, () => ({
+      cwd,
+      args,
+      pid: pty.pid,
+      name: options.name ?? null,
+      role: options.role ?? null,
+      worktree: options.worktree?.branch ?? null,
+      resumed: resumeSessionId !== undefined,
+    }));
 
     // Broadcast each chunk only after the headless terminal has parsed it. Then, at any
     // synchronous point, the serialized snapshot holds exactly the chunks already broadcast,
@@ -411,6 +422,11 @@ export class FlightRegistry {
         const exitCode = exitCodeOr(code, flight.info.stopped);
         const exit: FlightExit = signal ? { exitCode, signal } : { exitCode };
         flight.info.exit = exit;
+        trace.info('flights', 'exited', { flightId: id }, () => ({
+          ...exit,
+          stopped: flight.info.stopped,
+          ranMs: this.#now() - startedAt,
+        }));
         broadcast(flight, { type: 'exited', flightId: id, exit });
         this.#transition(flight, { type: 'exit', exitCode, stopped: flight.info.stopped });
         setActivity(flight.info, turnEnded(flight.info));
@@ -450,6 +466,10 @@ export class FlightRegistry {
   hook(flightId: string, payload: HookPayload): void {
     const flight = this.#flights.get(flightId);
     if (!flight || flight.info.exit) return;
+    trace.debug('hooks', payload.hook_event_name, { flightId }, () => ({
+      tool: payload.tool_name,
+      session: payload.session_id,
+    }));
     for (const listener of this.#hookListeners) guarded(() => listener(flightId, payload));
     let changed = false;
     flight.hooked = true;
@@ -622,6 +642,7 @@ export class FlightRegistry {
       if (promptable && flight.promptUntil > this.#now()) {
         skipped.push({ id, status: 'working' });
       } else if (promptable) {
+        trace.debug('flights', 'prompt typed', { flightId: id }, () => ({ prompt }));
         this.#paste(id, prompt);
         sent.push(id);
       } else {
@@ -756,6 +777,11 @@ export class FlightRegistry {
 
   attach(flightId: string, sub: Subscriber): void {
     const flight = this.#get(flightId);
+    trace.debug('flights', 'attach', { flightId }, () => ({
+      viewer: sub.viewer === true,
+      cols: flight.term.cols,
+      rows: flight.term.rows,
+    }));
     sub.send({
       type: 'snapshot',
       flightId,
@@ -769,6 +795,7 @@ export class FlightRegistry {
   }
 
   detach(flightId: string, sub: Subscriber): void {
+    trace.debug('flights', 'detach', { flightId }, { viewer: sub.viewer === true });
     const flight = this.#flights.get(flightId);
     if (!flight) return;
     flight.subscribers.delete(sub);
@@ -790,6 +817,7 @@ export class FlightRegistry {
   }
 
   input(flightId: string, data: string): void {
+    trace.trace('flights', 'input', { flightId }, () => ({ data }));
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
     // Text typed and not yet sent is a draft; Enter sends it, Ctrl+C, Ctrl+U, or Esc drop it.
@@ -818,6 +846,12 @@ export class FlightRegistry {
   resize(flightId: string, cols: number, rows: number, sub?: Subscriber): void {
     const flight = this.#get(flightId);
     if (flight.info.exit) return;
+    trace.debug(
+      'flights',
+      'resize asked',
+      { flightId },
+      { cols, rows, viewer: sub?.viewer === true },
+    );
     if (!sub) {
       this.#setSize(flight, cols, rows);
       return;
@@ -833,6 +867,10 @@ export class FlightRegistry {
 
   #setSize(flight: Flight, cols: number, rows: number): void {
     if (flight.term.cols === cols && flight.term.rows === rows) return;
+    trace.info('flights', 'resized', { flightId: flight.info.id }, () => ({
+      from: { cols: flight.term.cols, rows: flight.term.rows },
+      to: { cols, rows },
+    }));
     ignoreIfExited(() => flight.pty.resize(cols, rows));
     flight.term.resize(cols, rows);
   }
@@ -883,6 +921,7 @@ export class FlightRegistry {
   remove(flightId: string): void {
     const flight = this.#get(flightId);
     if (!flight.info.exit) throw new FlightError('stop the flight before closing it');
+    trace.info('flights', 'closed', { flightId });
     this.#flights.delete(flightId);
     flight.subscribers.clear();
     flight.wanted.clear();
@@ -932,6 +971,11 @@ export class FlightRegistry {
     // Whatever ended needs-you (the turn, a new prompt, the exit) ended its waiting calls too.
     if (next !== 'needs-you') flight.waiting = [];
     if (next === flight.info.status) return false;
+    trace.info('flights', 'status', { flightId: flight.info.id }, () => ({
+      from: flight.info.status,
+      to: next,
+      cause: event.type === 'hook' ? event.payload.hook_event_name : event.type,
+    }));
     flight.info.status = next;
     flight.info.statusSince = this.#now();
     if (next !== 'needs-you') flight.info.notice = null;

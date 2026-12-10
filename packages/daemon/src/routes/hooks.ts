@@ -36,6 +36,7 @@ import { type MissionService, missionEnded, missionRules } from '../missions.js'
 import { denyAnswer, type RefusedEdits, refusedEdit } from '../ownership.js';
 import { flightRoot, type PermissionDesk, permissionSummary } from '../permissions.js';
 import { ASK_TOOL } from '../status.js';
+import { trace } from '../trace.js';
 import { saveSettings } from './app.js';
 import { createFlight, resumeOffer, startExitedAgain, startFlight } from './flights.js';
 import { takeWorktreeOut } from './git.js';
@@ -420,6 +421,7 @@ export async function handleBoard(
     });
     return;
   }
+  traceToolCall(id, me.role ?? 'member', message, res);
   if (assistant || !me.constellation) {
     const answer = await serveMcp(message, {
       instructions: ASSISTANT_INSTRUCTIONS,
@@ -468,4 +470,31 @@ export async function handleBoard(
   });
   if (answer === null) res.writeHead(202).end();
   else sendJson(res, 200, answer);
+}
+
+/**
+ * A tool call of a flight's (the Assistant's, a Director's, a member's) in the trace: the tool,
+ * its arguments (what was written cut to its length unless Include content), and once answered,
+ * whether it was an error and how long it took.
+ */
+function traceToolCall(
+  flightId: string,
+  role: string,
+  message: unknown,
+  res: http.ServerResponse,
+): void {
+  if (!trace.on('info')) return;
+  const m = message as { method?: unknown; params?: { name?: unknown; arguments?: unknown } };
+  if (m?.method !== 'tools/call') return;
+  const tool = typeof m.params?.name === 'string' ? m.params.name : '?';
+  const started = Date.now();
+  trace.info('tools', tool, { flightId }, () => ({ role, args: m.params?.arguments ?? {} }));
+  res.once('finish', () =>
+    trace.info(
+      'tools',
+      `${tool} answered`,
+      { flightId },
+      { status: res.statusCode, ms: Date.now() - started },
+    ),
+  );
 }

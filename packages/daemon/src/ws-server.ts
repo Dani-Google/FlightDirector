@@ -7,6 +7,7 @@ import { FlightError, type FlightRegistry, type Subscriber } from './flights.js'
 import { missionList } from './mission-start.js';
 import type { MissionService } from './missions.js';
 import type { Services } from './routes/types.js';
+import { trace } from './trace.js';
 
 function handleClientMessage(
   registry: FlightRegistry,
@@ -63,6 +64,8 @@ export interface SocketGrant {
   viewer?: boolean;
 }
 
+let connections = 0;
+
 /** Message types that change nothing, or are typing: never logged for a phone. */
 const QUIET = new Set(['subscribe-flights', 'attach', 'detach', 'seen', 'input', 'resize']);
 
@@ -97,6 +100,8 @@ export function attachWebSocket(
     }
     const granted = grant;
     wss.handleUpgrade(req, socket, head, (ws) => {
+      const connId = `w${++connections}`;
+      trace.info('ws', 'open', { connId }, { phone: granted.viewer === true });
       const closed = granted.opened?.(() => ws.close(4401, 'removed'));
       // A client that stops reading misses terminal output instead of filling the daemon's
       // memory; attaching again once it has caught up sends the snapshot that replaces it.
@@ -108,8 +113,14 @@ export function attachWebSocket(
       ws.on('message', (raw) => {
         const msg = parseMessage(ClientMessage, raw.toString());
         if (!msg) {
+          trace.info('ws', 'invalid message', { connId }, { size: raw.toString().length });
           sub.send({ type: 'error', message: 'invalid message' });
           return;
+        }
+        if (msg.type === 'input' || msg.type === 'resize') {
+          trace.trace('ws', msg.type, { connId, flightId: msg.flightId }, () => ({ ...msg }));
+        } else {
+          trace.debug('ws', msg.type, { connId }, () => ({ ...msg }));
         }
         try {
           if (!QUIET.has(msg.type)) granted.acted?.(msg.type);
@@ -142,7 +153,8 @@ export function attachWebSocket(
       // ws closes the socket itself on a bad frame (too large, not UTF-8), then reports it here.
       // Unheard, the error would be thrown and end the daemon.
       ws.on('error', (err) => console.error('daemon: websocket closed on an error:', err.message));
-      ws.on('close', () => {
+      ws.on('close', (code) => {
+        trace.info('ws', 'close', { connId }, { code });
         closed?.();
         gate.dispose();
         registry.detachAll(sub);
