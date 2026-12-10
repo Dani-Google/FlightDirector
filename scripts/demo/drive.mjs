@@ -2,14 +2,16 @@
 // It uses the instance `pnpm demo` started, or starts its own and stops it when the tour ends.
 //
 //   pnpm demo:drive                    the whole tour: a mission, then flights
-//   pnpm demo:drive flights            only the named parts (mission, flights)
+//   pnpm demo:drive flights            only the named parts (mission, flights, assistant)
 //   pnpm demo:drive --frames <folder>  also save every frame the page paints, with frames.txt
 //                                      (an ffmpeg concat list) and markers.json, for a recording
 //   pnpm demo:shots (--shots)          retake the README screenshots in docs/images (the mission's,
-//                                      then board, git, files, and list) from a fresh instance
+//                                      the flights', the Assistant's, and the phone's) from a
+//                                      fresh instance
 //
 // Protocol input does not move the OS cursor, so the tour draws its own in the page.
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { button, connect, DEMO_PORT, demoRunning, row, rowIs, sleep, withDemo } from './lib.mjs';
@@ -27,6 +29,8 @@ const images = path.resolve(
 );
 // The size of the mission screenshots in docs/images.
 const SHOT = { width: 1384, height: 841 };
+// The size of a recording (--frames), as the trailer in docs/images.
+const CLIP = { width: 1384, height: 890 };
 const GOAL = 'Add refunds: an API endpoint, a form on the order page, and docs for both.';
 
 const t0 = Date.now();
@@ -58,7 +62,12 @@ const card = '.permission-card';
 const landed = "!!document.querySelector('.phase-landed')";
 const blocked = "(document.querySelector('.mission-blocked')?.textContent ?? '')";
 
-async function tour(cdp) {
+const assistantIdle =
+  "!!document.querySelector('.assistant-list[data-running] .assistant-reply:not(.working)')";
+const assistantSays = (text) =>
+  `(document.querySelector('.assistant-list .assistant-reply')?.textContent ?? '').includes(${JSON.stringify(text)})`;
+
+async function tour(cdp, demo) {
   const { js, waitFor, send } = cdp;
   if (!shots) await js(CURSOR);
 
@@ -96,14 +105,22 @@ async function tour(cdp) {
     // Off whatever was clicked last, so no tooltip (a row's shows its folder) is in the picture.
     await send('Input.dispatchMouseEvent', {
       type: 'mouseMoved',
-      x: SHOT.width / 2,
-      y: SHOT.height / 2,
+      x: SHOT.width - 4,
+      y: SHOT.height - 4,
     });
     // Let the terminals and the list finish painting.
     await sleep(1200);
     const { data } = await send('Page.captureScreenshot', { format: 'png' });
     writeFileSync(path.join(images, `${name}.png`), Buffer.from(data, 'base64'));
     console.log(`        saved docs/images/${name}.png`);
+  }
+  async function askAssistant(text) {
+    await waitFor(assistantIdle, 'the Assistant to be ready', 30000);
+    await click("document.querySelector('.assistant-ask input')", 'the box to ask the Assistant');
+    await type(text);
+    const ask = button('Ask', within('.assistant-ask'));
+    await waitFor(`!(${ask})?.disabled`, 'Ask to be ready');
+    await click(ask, 'Ask');
   }
   async function allow(label, shot) {
     await waitFor(`!!document.querySelector('${card}')`, `${label}: its permission card`, 60000);
@@ -112,6 +129,120 @@ async function tour(cdp) {
   }
 
   const steps = {
+    async assistant() {
+      mark('The Assistant, at the top of the list view');
+      if (!(await js("!!document.querySelector('.list-view')"))) {
+        await click(button('List'), 'the list view');
+      }
+      await waitFor(assistantIdle, 'the Assistant to start', 60000);
+      await beat(1200);
+      await askAssistant('What needs me?');
+      await waitFor(assistantSays('are on the board'), "the Assistant's answer", 30000);
+      mark('It reads the board and answers in the list');
+      await beat(3500);
+      await still('assistant');
+      await askAssistant('Start a flight on billing-service for the credit note rounding');
+      const asks = '.assistant-asks .permission-card';
+      await waitFor(`!!document.querySelector('${asks}')`, 'the Assistant asks card', 30000);
+      mark('Past its limits, it asks you first');
+      await beat(3000);
+      await still('assistant-asks');
+      await click(button('Allow', within('.assistant-asks')), 'Allow on its card');
+      await waitFor(`!!(${row('credit-notes')})`, 'the credit-notes flight', 30000);
+      mark('Allowed: the flight starts');
+      await beat(1500);
+      // The flight asks for a permission of its own. The shots leave it for the phone to answer.
+      await waitFor(rowIs('credit-notes', 'needs-you'), 'credit-notes to need you', 60000);
+      if (!shots) {
+        await beat(1500);
+        await allow('credit-notes');
+        await waitFor(finished('credit-notes'), 'credit-notes to finish', 60000);
+        mark('Done');
+        await beat(2000);
+        return;
+      }
+
+      // Settings, Assistant: Limited and Full, the warning before Full, and the Assistant log.
+      await click(button('Settings'), 'Settings');
+      await click(button('Assistant', within('.settings')), 'Settings, Assistant');
+      await click(
+        "[...document.querySelectorAll('.settings label')].find((l) => l.textContent.includes('Full: let the Assistant act as me'))",
+        'Full',
+      );
+      await waitFor(
+        "!!document.querySelector('.assistant-full-confirm')",
+        'the warning before Full',
+      );
+      await js(
+        "document.querySelector('.assistant-full-confirm').scrollIntoView({ block: 'center' })",
+      );
+      await still('settings-assistant');
+      await click(button('Cancel', within('.assistant-full-confirm')), 'Cancel');
+      await click(button('Show the log', within('.settings')), 'Show the log');
+      await waitFor("!!document.querySelector('.assistant-log li')", 'the Assistant log');
+      await js(
+        "[...document.querySelectorAll('.settings h4')].find((h) => h.textContent === 'The Assistant log').scrollIntoView({ block: 'start' })",
+      );
+      await still('assistant-log');
+      await click(button('Close', within('.settings')), 'Close Settings');
+    },
+
+    async phone() {
+      if (!demo?.tools)
+        throw new Error('The phone part needs pnpm demo:shots (a stand-in tailscale).');
+      mark('Phone access: Settings, Phone, a pairing code, and the phone page');
+      await click(button('Settings'), 'Settings');
+      await click(button('Phone (unstable)', within('.settings')), 'Settings, Phone');
+      await click(
+        "[...document.querySelectorAll('.phone-settings label')].find((l) => l.textContent.includes('Turn on phone access'))",
+        'Turn on phone access',
+      );
+      const setUp = button('Set up for me', within('.phone-settings'));
+      await waitFor(`(${setUp}) && !(${setUp}).disabled`, 'Set up for me');
+      await click(setUp, 'Set up for me');
+      await waitFor(
+        "(document.querySelector('.phone-settings')?.textContent ?? '').includes('Tailscale sends')",
+        'the stand-in Tailscale to serve the phone port',
+      );
+      const pair = button('Pair a phone', within('.phone-settings'));
+      await waitFor(`(${pair}) && !(${pair}).disabled`, 'Pair a phone');
+      await click(pair, 'Pair a phone');
+      await waitFor("!!document.querySelector('.phone-qr')", 'the pairing code');
+      // The address the code holds, read from the page: it works once, and the phone below uses
+      // it, so the code in the picture no longer works.
+      const pairUrl = await js(`(() => {
+        const qr = document.querySelector('.phone-qr');
+        let f = qr[Object.keys(qr).find((k) => k.startsWith('__reactFiber'))];
+        while (f && !f.memoizedProps?.url) f = f.return;
+        return f?.memoizedProps.url ?? null;
+      })()`);
+      if (!pairUrl) throw new Error('Could not read the pairing address.');
+      await still('settings-phone');
+      const port = readFileSync(path.join(demo.tools, 'serve-port.txt'), 'utf8').trim();
+      const local = `http://127.0.0.1:${port}/${new URL(pairUrl).hash}`;
+      await withPhone(demo, async (phone) => {
+        await phone.send('Page.navigate', { url: local });
+        await phone.click(button('Pair this phone'), 'Pair this phone');
+        await waitFor(
+          `!!${button('Allow', within('.phone-pairing'))}`,
+          'the phone at the PC',
+          30000,
+        );
+        await click(button('Allow', within('.phone-pairing')), 'Allow the phone');
+        await click(button('Close', within('.settings')), 'Close Settings');
+        await phone.waitFor(
+          "!!document.querySelector('.flight-row')",
+          'the board on the phone',
+          30000,
+        );
+        await phone.waitFor(`!!document.querySelector('${card}')`, 'the card on the phone', 30000);
+        await sleep(1500);
+        await phone.shot('phone');
+        await phone.click(button('Allow', within(card)), 'Allow on the phone');
+      });
+      await waitFor(finished('credit-notes'), 'credit-notes to finish', 60000);
+    },
+
     async flights() {
       mark('The board: a saved launch and Recent in the flight list');
       await beat(1500);
@@ -204,9 +335,8 @@ async function tour(cdp) {
       mark('The mission view: the goal, the crew, and the log');
       await still('mission-view');
       await beat(3000);
-      if (!shots) return;
-      // The flights' screenshots come next, on a board without the mission's view and members:
-      // both are closed (the Director stays, under the mission's one-line heading).
+      // The flights come next, on a board without the mission's view and members: both are
+      // closed (the Director stays, under the mission's one-line heading).
       await js(
         "[...document.querySelectorAll('.dv-tab')].find((t) => t.textContent.includes('Mission'))?.querySelector('.dv-default-tab-action')?.click()",
       );
@@ -226,21 +356,22 @@ async function tour(cdp) {
       const { data } = await send('Page.captureScreenshot', { format: 'jpeg', quality: 92 });
       const name = `f${String(frames.length + 1).padStart(5, '0')}.jpg`;
       writeFileSync(path.join(framesDir, 'frames', name), Buffer.from(data, 'base64'));
-      frames.push({ name, t: t / 1000 });
+      frames.push({ name, t: t / 1000, at: (t - t0) / 1000 });
       await sleep(Math.max(0, 90 - (Date.now() - t)));
     }
   })();
   try {
-    if (shots) {
+    if (shots || framesDir) {
       // The page at a fixed size and scale, whatever the window and the display are.
       await send('Emulation.setDeviceMetricsOverride', {
-        ...SHOT,
+        ...(shots ? SHOT : CLIP),
         deviceScaleFactor: 1,
         mobile: false,
       });
     }
     // The mission goes first: its form offers the most recent repos, and the flights add more.
-    for (const part of shots || parts.length === 0 ? ['mission', 'flights'] : parts) {
+    const all = ['mission', 'flights', 'assistant'];
+    for (const part of shots ? [...all, 'phone'] : parts.length === 0 ? all : parts) {
       if (!steps[part]) throw new Error(`No part named ${part}. Parts: ${Object.keys(steps)}.`);
       await steps[part]();
     }
@@ -255,14 +386,133 @@ async function tour(cdp) {
       list.push(`file 'frames/${frames.at(-1).name}'`);
       writeFileSync(path.join(framesDir, 'frames.txt'), `${list.join('\n')}\n`);
       writeFileSync(path.join(framesDir, 'markers.json'), `${JSON.stringify(markers, null, 2)}\n`);
+      // Each frame's time on the same clock as the markers, for cutting clips (media.mjs).
+      writeFileSync(
+        path.join(framesDir, 'frames.json'),
+        `${JSON.stringify(frames.map(({ name, at }) => ({ name, at })))}\n`,
+      );
       console.log(`${frames.length} frames in ${framesDir}`);
     }
   }
 }
 
+/** Where a Chromium browser is, for the phone page: Edge, which every Windows has, or Chrome. */
+function browserPath() {
+  const dirs = [process.env['ProgramFiles(x86)'], process.env.ProgramFiles].filter(Boolean);
+  for (const dir of dirs) {
+    for (const exe of [
+      ['Microsoft', 'Edge', 'Application', 'msedge.exe'],
+      ['Google', 'Chrome', 'Application', 'chrome.exe'],
+    ]) {
+      const full = path.join(dir, ...exe);
+      if (existsSync(full)) return full;
+    }
+  }
+  throw new Error('The phone shot needs Edge or Chrome.');
+}
+
+// A phone, as Tailscale Serve would present one: the login header Serve adds (a made-up demo
+// login, never a real one), a phone's size and touch, and an iPhone's user agent.
+const PHONE = { width: 390, height: 844 };
+const PHONE_LOGIN = 'phone-user@example.com';
+const PHONE_AGENT =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1';
+
+/** Runs `fn` with a headless browser that plays a phone, on its own profile in the demo folder. */
+async function withPhone(demo, fn) {
+  const port = DEMO_PORT + 3;
+  const browser = spawn(
+    browserPath(),
+    [
+      '--headless=new',
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${path.join(demo.root, 'phone-browser')}`,
+      '--no-first-run',
+      'about:blank',
+    ],
+    { stdio: 'ignore' },
+  );
+  try {
+    let target;
+    for (let i = 0; i < 100 && !target; i++) {
+      try {
+        const list = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+        target = list.find((t) => t.type === 'page');
+      } catch {
+        // Not up yet.
+      }
+      if (!target) await sleep(200);
+    }
+    if (!target) throw new Error('The headless browser did not start.');
+    const ws = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => {
+      ws.onopen = resolve;
+      ws.onerror = () => reject(new Error('Could not connect to the headless browser.'));
+    });
+    let seq = 0;
+    const pending = new Map();
+    ws.onmessage = (m) => {
+      const msg = JSON.parse(m.data);
+      const waiting = pending.get(msg.id);
+      if (!waiting) return;
+      pending.delete(msg.id);
+      if (msg.error) waiting.reject(new Error(msg.error.message));
+      else waiting.resolve(msg.result);
+    };
+    const send = (method, params = {}) => {
+      const id = ++seq;
+      ws.send(JSON.stringify({ id, method, params }));
+      return new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+    };
+    const js = async (expression) =>
+      (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }))
+        .result.value;
+    const waitFor = async (expression, label, timeout = 30000) => {
+      const end = Date.now() + timeout;
+      while (Date.now() < end) {
+        if (await js(expression).catch(() => false)) return;
+        await sleep(150);
+      }
+      const shown = await js("document.body?.innerText.slice(0, 400) ?? ''").catch(() => '');
+      throw new Error(
+        `Timed out after ${timeout / 1000} s waiting for ${label} on the phone. It shows: ${shown}`,
+      );
+    };
+    const click = async (expression, label) => {
+      await waitFor(`!!(${expression})`, label);
+      await js(`(${expression}).click()`);
+    };
+    const shot = async (name) => {
+      const { data } = await send('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(path.join(images, `${name}.png`), Buffer.from(data, 'base64'));
+      console.log(`        saved docs/images/${name}.png`);
+    };
+    await send('Network.enable');
+    await send('Network.setExtraHTTPHeaders', { headers: { 'Tailscale-User-Login': PHONE_LOGIN } });
+    await send('Emulation.setUserAgentOverride', { userAgent: PHONE_AGENT });
+    await send('Emulation.setDeviceMetricsOverride', {
+      ...PHONE,
+      deviceScaleFactor: 2,
+      mobile: true,
+    });
+    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    try {
+      await fn({ send, js, waitFor, click, shot });
+    } finally {
+      ws.close();
+    }
+  } finally {
+    browser.kill();
+  }
+}
+
+// Paths show in the shots and recordings (an "Assistant asks" card names its folder): the temp
+// folder would put the user's account name in them, so the demo goes at the drive's root.
+if (shots || framesDir) process.env.FD_DEMO_TMP ??= path.parse(images).root;
+
 try {
   if (shots) {
-    await withDemo(DEMO_PORT + 1, {}, tour);
+    await withDemo(DEMO_PORT + 1, { assistant: true, tailscale: true }, tour);
   } else if (await demoRunning(DEMO_PORT)) {
     const cdp = await connect(DEMO_PORT);
     try {
@@ -271,7 +521,7 @@ try {
       cdp.close();
     }
   } else {
-    await withDemo(DEMO_PORT, {}, tour);
+    await withDemo(DEMO_PORT, { assistant: true }, tour);
   }
 } catch (err) {
   console.error(err.message);

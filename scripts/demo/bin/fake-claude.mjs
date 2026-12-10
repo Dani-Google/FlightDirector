@@ -309,8 +309,9 @@ async function taskRun(prompt, task) {
 
 /**
  * The Assistant (docs/SPEC.md, Assistant), which runs in the app data's `assistant` folder: it
- * reads the app with app_status, and when asked to tidy up or close something it asks the user
- * with a card and says what they answered.
+ * reads the app with app_status and says what is running and what needs the user; asked to
+ * start something, it starts a flight past its limits (an "Assistant asks" card); and when asked
+ * to tidy up or close something it asks the user with a card and says what they answered.
  */
 async function assistantRun(prompt) {
   await sleep(400);
@@ -332,8 +333,44 @@ async function assistantRun(prompt) {
     const done = await mcp('window_click', { id: wanted.id });
     return done.text;
   }
+  // A start past its limits (a looser permission mode than the user's own): the daemon puts it to
+  // the user as an "Assistant asks" card, and the flight starts only if they allow it.
+  if (/^start/i.test(prompt.trim()) && demoRoot) {
+    toolLine('flightdirector', 'start_launch');
+    const started = await mcp('start_launch', {
+      flights: [
+        {
+          folder: path.join(demoRoot, 'billing-service'),
+          name: 'credit-notes',
+          prompt: 'Fix the rounding drift on credit notes, as on invoices',
+          mode: 'acceptEdits',
+        },
+      ],
+      why: 'Accepting its edits saves you a card for each file it changes.',
+    });
+    return started.isError
+      ? `Nothing was started. ${started.text}`
+      : 'Started credit-notes in billing-service, accepting its edits as you allowed.';
+  }
   if (!/tidy|clos/i.test(prompt)) {
-    return `${flights.length} flights and ${missions.length} missions are on the board, and ${cardsWaiting} permission cards wait on you.`;
+    // A flight with no name of its own goes by its folder's, as in the list.
+    const mine = flights
+      .filter((f) => f.role !== 'assistant')
+      .map((f) => ({ ...f, name: f.name ?? path.basename(f.folder) }));
+    const by = (status) => mine.filter((f) => f.status === status);
+    const working = by('working');
+    const finished = [...by('done'), ...by('idle')];
+    const waiting = by('needs-you');
+    const names = (list) => list.map((f) => f.name).join(', ');
+    const lines = [
+      `${mine.length} flights and ${missions.length} ${missions.length === 1 ? 'mission' : 'missions'} are on the board.`,
+      waiting.length > 0 || cardsWaiting > 0
+        ? `${names(waiting) || 'A flight'} needs you: answer its card at the top of the flight list.`
+        : 'Nothing needs you right now.',
+    ];
+    if (working.length > 0) lines.push(`Working: ${names(working)}.`);
+    if (finished.length > 0) lines.push(`Finished: ${names(finished)}.`);
+    return lines.join(' ');
   }
   toolLine('flightdirector', 'ask_user');
   const answer = await mcp('ask_user', {
@@ -345,6 +382,8 @@ async function assistantRun(prompt) {
 
 async function run(prompt) {
   busy = true;
+  // As Claude Code does: the daemon then knows the prompt it typed arrived.
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt });
   if (path.basename(cwd) === 'assistant') role = 'assistant';
   if (runs === 0 && prompt.startsWith('You are the Flight Director')) role = 'director';
   const member = runs === 0 && /^You are (\S+), a member of a FlightDirector mission/.exec(prompt);

@@ -79,9 +79,11 @@ function writeAll(dir, files) {
  * Makes a fresh temp folder with the demo repos (`repos`, each with two commits on main) and an
  * app data folder (`data`) holding Recent and one saved launch. The folder is under the OS temp
  * folder, or under FD_DEMO_TMP when set (a short path reads better in a recording). The
- * Assistant is turned off in its settings unless `assistant` is set.
+ * Assistant is turned off in its settings unless `assistant` is set. With `tailscale`, a stand-in
+ * tailscale.exe (tailscale.cs) is compiled into the demo's `tools` folder and put first on its
+ * PATH, so phone access can be shown without a real tailnet.
  */
-export function createDemo({ launches = morning, assistant = false } = {}) {
+export function createDemo({ launches = morning, assistant = false, tailscale = false } = {}) {
   const root = mkdtempSync(path.join(process.env.FD_DEMO_TMP ?? os.tmpdir(), 'fd-demo-'));
   const repos = path.join(root, 'repos');
   const data = path.join(root, 'data');
@@ -106,7 +108,25 @@ export function createDemo({ launches = morning, assistant = false } = {}) {
   // The Assistant would start with the app (docs/SPEC.md, Assistant). The tour, the screenshots,
   // the smoke test, and the load test are about the user's flights, so it is off unless asked for.
   if (!assistant) json('settings.json', { assistant: { enabled: false } });
-  return { root, repos, data };
+  // The note that introduces the Assistant on a first run is not part of the shots.
+  else json('layouts.json', { last: null, saved: [], assistantNoted: true });
+  const tools = tailscale ? standInTailscale(root) : null;
+  return { root, repos, data, tools };
+}
+
+/** Compiles tailscale.cs with the C# compiler every Windows has, into `root\tools`. */
+function standInTailscale(root) {
+  const tools = path.join(root, 'tools');
+  mkdirSync(tools, { recursive: true });
+  const windir = process.env.WINDIR ?? 'C:\\Windows';
+  const csc = path.join(windir, 'Microsoft.NET', 'Framework64', 'v4.0.30319', 'csc.exe');
+  if (!existsSync(csc)) throw new Error(`The stand-in tailscale needs ${csc}.`);
+  execFileSync(
+    csc,
+    ['/nologo', `/out:${path.join(tools, 'tailscale.exe')}`, path.join(here, 'tailscale.cs')],
+    { stdio: 'ignore' },
+  );
+  return tools;
 }
 
 /** The demo's saved launches, given where each repo is: four flights, one in a worktree. */
@@ -159,6 +179,7 @@ export const demoRunning = (port) => answers(port);
  * PATH, and resolves to the Electron pid once its DevTools port answers. Windows only.
  */
 export async function startDemo(demo, port) {
+  const pathKey = Object.keys(process.env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH';
   if (process.platform !== 'win32') throw new Error('The demo harness runs on Windows only.');
   if (await answers(port)) {
     throw new Error(`Port ${port} is in use. Stop that instance, or set FD_DEMO_PORT.`);
@@ -180,6 +201,9 @@ export async function startDemo(demo, port) {
       encoding: 'utf8',
       env: {
         ...process.env,
+        // launch.ps1 puts the stand-in claude in front of this.
+        // (Windows spells the variable Path; a second spelling would be a second variable.)
+        ...(demo.tools ? { [pathKey]: `${demo.tools}${path.delimiter}${process.env.PATH}` } : {}),
         // The stand-in shows paths under this folder without the part above it.
         FD_DEMO_ROOT: demo.repos,
         // A temp folder can sit inside a repo (a home folder under git): never look above ours.

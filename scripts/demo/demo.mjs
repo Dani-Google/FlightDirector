@@ -3,7 +3,7 @@
 // It stays up until the app is quit (tray menu, Quit) or Ctrl+C here; both delete its temp folder.
 import { createDemo, DEMO_PORT, demoAlive, sleep, startDemo, stopDemo } from './lib.mjs';
 
-const demo = createDemo();
+const demo = createDemo({ assistant: true });
 const stop = () => void stopDemo(demo).then(() => process.exit(0));
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
