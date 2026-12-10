@@ -50,7 +50,7 @@ describe('LayoutStore', () => {
   it('reads a file saved with a UTF-8 BOM instead of setting it aside', async () => {
     const file = path.join(dir, 'layouts.json');
     const state = { last: layout, saved: [] };
-    await writeFile(file, '\uFEFF' + JSON.stringify(state));
+    await writeFile(file, `\uFEFF${JSON.stringify(state)}`);
     expect(await new LayoutStore(file).get()).toEqual(state);
     expect(await readdir(dir)).toEqual(['layouts.json']);
   });
