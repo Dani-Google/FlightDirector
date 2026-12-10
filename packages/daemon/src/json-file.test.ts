@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:f
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { JsonFileWriter, readIfExists, type Rename, writeFlushed } from './json-file.js';
+import { JsonFileWriter, type Rename, readIfExists, writeFlushed } from './json-file.js';
 
 let dir: string;
 beforeEach(async () => {
